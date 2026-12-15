@@ -8,3 +8,6 @@ Safety: deterministic English input/output rules block or route high-risk topics
 Ads use test IDs until a valid AdMob account and approved setup are configured. Only newly saved goals may trigger ads, with persisted frequency caps and consent. No revenue from test ads. Video fill is not guaranteed. Original offline and online branches remain intact. Debug APK signing can prevent installing over a previous independently signed build; back up before uninstalling.
 
 Model source: https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/tree/c6f2d396a5faa22c9722908d47e8da81a5d8cebc ; upstream HuggingFaceTB/SmolLM2-135M-Instruct (Apache-2.0). Preserve upstream license and notices for distribution. Build success and unit tests do not prove runtime accuracy or safety.
+
+## 2.2 learning update
+Curated offline six-week roadmaps for mathematics, chemistry, physics, biology, programming, communication and learning skills. Other subjects receive an explicitly generic study framework. Existing safety routes take precedence. General AI replies use a larger context, a longer generation budget, native repetition penalties and one retry for detected loops. The model remains very small, English-first, and must be evaluated on real devices. Roadmaps are templates, not AI-generated personalized curricula.

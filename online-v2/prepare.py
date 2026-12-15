@@ -15,8 +15,8 @@ def once(s, old, new):
     return s.replace(old, new, 1)
 def gradle(s):
     s = once(s, "  namespace = ", '  ndkVersion = "27.2.12479018"\n  namespace = ')
-    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "2.1-local-ai-lite"')
-    s = once(s, 'versionCode = 1', 'versionCode = 3')
+    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "2.2-local-ai-learning"')
+    s = once(s, 'versionCode = 1', 'versionCode = 4')
     s = once(s, 'dependencies {', 'dependencies {\n  implementation("com.google.android.gms:play-services-ads:25.4.0")\n  implementation("com.google.android.ump:user-messaging-platform:4.0.0")')
     return s
 edit("app/build.gradle.kts", gradle)
@@ -49,3 +49,11 @@ else:
 values = root/"app/src/main/res/values/hunter_online.xml"
 values.write_text('<resources>\n' + ''.join('<string name="'+k+'" translatable="false">'+escape(v)+'</string>\n' for k,v in {"hunter_ad_app":app_id,"hunter_ad_unit":unit}.items())+'</resources>\n',encoding="utf-8")
 print("Compact local AI overlay prepared")
+
+def tune_native(s):
+    s = once(s, '        cp.n_batch = (uint32_t) std::min(256, engine->context_tokens);\n        cp.n_ubatch = cp.n_batch;', '        cp.n_batch = (uint32_t) engine->context_tokens;\n        cp.n_ubatch = (uint32_t) std::min(256, engine->context_tokens);')
+    s = once(s, '        llama_sampler_chain_add(sampler, llama_sampler_init_temp', '        llama_sampler_chain_add(sampler, llama_sampler_init_top_k(50));\n        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.18f, 0.12f, 0.0f));\n        llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));\n        llama_sampler_chain_add(sampler, llama_sampler_init_temp')
+    # The pinned llama_sampler_sample already accepts each selected token.
+    s = once(s, '            llama_sampler_accept(sampler, token);\n', '')
+    return s
+edit("app/src/main/cpp/hunter_llama_jni.cpp", tune_native)

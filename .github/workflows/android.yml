@@ -46,9 +46,9 @@ jobs:
           cd android-project/app/src/main/assets
           curl --fail --location --retry 4 --retry-all-errors "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/c6f2d396a5faa22c9722908d47e8da81a5d8cebc/SmolLM2-135M-Instruct-Q4_K_M.gguf" -o SmolLM2-135M-Instruct-Q4_K_M.gguf
           echo "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d  SmolLM2-135M-Instruct-Q4_K_M.gguf" | sha256sum --check
-      - name: Test local safety rules
+      - name: Test local safety and learning roadmaps
         working-directory: android-project
-        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.LocalSafetyTest
+        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.LocalSafetyTest --tests com.example.LearningRoadmapsTest
       - name: Build debug APK
         working-directory: android-project
         run: gradle --no-daemon --stacktrace assembleDebug
@@ -66,7 +66,7 @@ jobs:
           ls -lh "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Hunter-System-Compact-Local-AI-Preview-APK
+          name: Hunter-System-2.2-Learning-AI-APK
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
