@@ -15,8 +15,8 @@ def once(s, old, new):
     return s.replace(old, new, 1)
 def gradle(s):
     s = once(s, "  namespace = ", '  ndkVersion = "27.2.12479018"\n  namespace = ')
-    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "2.3-local-ai-auto-roadmaps"')
-    s = once(s, 'versionCode = 1', 'versionCode = 5')
+    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "3.0-hunter-intelligence-preview"')
+    s = once(s, 'versionCode = 1', 'versionCode = 6')
     s = once(s, 'dependencies {', 'dependencies {\n  implementation("com.google.android.gms:play-services-ads:25.4.0")\n  implementation("com.google.android.ump:user-messaging-platform:4.0.0")')
     return s
 edit("app/build.gradle.kts", gradle)
@@ -57,3 +57,21 @@ def tune_native(s):
     s = once(s, '            llama_sampler_accept(sampler, token);\n', '')
     return s
 edit("app/src/main/cpp/hunter_llama_jni.cpp", tune_native)
+
+# Immutable artifact identity. A fine-tuned GGUF can replace the baseline only
+# through a reviewed HTTPS URL, file size and SHA-256 supplied together.
+base_url = "https://huggingface.co/ggml-org/gemma-3-270m-it-qat-GGUF/resolve/6ce4ddddcdf37dbc7643261681a33fa29efff3b4/gemma-3-270m-it-qat-Q4_0.gguf"
+base_sha = "3626e245220ca4a1c5911eb4010b3ecb7bdbf5bc53c79403c21355354d1e2dc6"
+custom = [os.getenv(k,"").strip() for k in ("HUNTER_MODEL_URL","HUNTER_MODEL_SHA256","HUNTER_MODEL_BYTES")]
+if any(custom):
+    assert all(custom), "Set all three trained-model variables together"
+    url, sha, size = custom
+    assert url.startswith("https://") and re.fullmatch(r"[0-9a-f]{64}",sha)
+    assert 100000000 <= int(size) <= 1500000000
+    label = "Hunter fine-tune candidate"
+else:
+    url, sha, size, label = base_url, base_sha, "241410624", "Gemma 3 270M base preview"
+(root/"app/src/main/res/values/hunter_gemma.xml").write_text('<resources>\n'+''.join('<string name="'+k+'" translatable="false">'+escape(v)+'</string>\n' for k,v in {"hunter_gemma_url":url,"hunter_gemma_sha256":sha,"hunter_gemma_bytes":size,"hunter_gemma_label":label}.items())+'</resources>\n',encoding="utf-8")
+assets=root/"app/src/main/assets"
+assets.mkdir(parents=True,exist_ok=True)
+(assets/"Gemma-NOTICE.txt").write_text("Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms\n",encoding="utf-8")

@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.localai.CompactAi
+import com.example.localai.GemmaModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.online.GoalAds
 import com.example.online.HunterTimer
 import kotlinx.coroutines.CancellationException
@@ -28,17 +31,32 @@ fun HunterAiScreen(){
     val messages=remember{mutableStateListOf<Pair<String,String>>()}
     var input by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
-    var modelState by remember{mutableStateOf("Preparing local AI...")}
+    var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing Gemma..." else "Roadmaps ready. Install Gemma for chat.")}
+    var downloading by remember{mutableStateOf(false)}
+    var progress by remember{mutableStateOf(0)}
+    var acceptTerms by remember{mutableStateOf(false)}
     var timer by remember{mutableStateOf(HunterTimer.status(context))}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
     val scroll=rememberScrollState()
-    LaunchedEffect(Unit){try{CompactAi.warm(context);modelState="Local AI ready"}catch(e:CancellationException){throw e}catch(e:Throwable){modelState="AI load failed: "+(e.message?:"unknown error")}}
+    LaunchedEffect(Unit){if(GemmaModel.installed(context))try{CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}catch(e:CancellationException){throw e}catch(e:Throwable){modelState="AI load failed: "+(e.message?:"unknown error")}}
     LaunchedEffect(Unit){while(true){timer=HunterTimer.status(context);delay(1000L)}}
     LaunchedEffect(messages.size){scroll.animateScrollTo(scroll.maxValue)}
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("HUNTER AI // LOCAL",style=MaterialTheme.typography.titleLarge)
+        Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
         Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
         Text(modelState,style=MaterialTheme.typography.bodySmall)
+        if(!GemmaModel.installed(context) || downloading){
+            if(downloading) Text("Installing model: "+progress+"%")
+            else Button(onClick={acceptTerms=true},enabled=!busy){Text("Install Gemma ("+GemmaModel.sizeLabel(context)+")")}
+        }
+        if(acceptTerms) AlertDialog(onDismissRequest={acceptTerms=false},title={Text("Gemma model setup")},text={Column{
+            Text("One-time internet download. Chat then runs locally. Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms. By installing, you agree to those terms, including the prohibited-use restrictions.")
+            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/terms")))}){Text("Read Gemma Terms")}
+            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/prohibited_use_policy")))}){Text("Read prohibited-use policy")}
+        }},confirmButton={TextButton(onClick={acceptTerms=false;downloading=true;progress=0;scope.launch{
+            try{GemmaModel.download(context){n->progress=n};CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}
+            catch(e:CancellationException){throw e}catch(e:Throwable){modelState=e.message?:"Installation failed"}finally{downloading=false}
+        }}){Text("Agree and download")}},dismissButton={TextButton(onClick={acceptTerms=false}){Text("Cancel")}})
         Card(Modifier.fillMaxWidth()){
             Column(Modifier.padding(10.dp)){
                 Text(timer)
@@ -67,7 +85,7 @@ fun HunterAiScreen(){
                             val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
                             messages.add("HUNTER AI" to answer)
                         }catch(e:CancellationException){throw e}
-                        catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Connection failed."))}
+                        catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Local inference failed."))}
                         finally{busy=false}
                     }
                 }
