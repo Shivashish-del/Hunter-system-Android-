@@ -37,6 +37,15 @@ fun HunterAiScreen(){
     var acceptTerms by remember{mutableStateOf(false)}
     var timer by remember{mutableStateOf(HunterTimer.status(context))}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
+    val pickModel=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null){
+            downloading=true;progress=0
+            scope.launch{
+                try{GemmaModel.importFile(context,uri){n->progress=n};CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}
+                catch(e:CancellationException){throw e}catch(e:Throwable){modelState=e.message?:"Model import failed"}finally{downloading=false}
+            }
+        }
+    }
     val scroll=rememberScrollState()
     LaunchedEffect(Unit){if(GemmaModel.installed(context))try{CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}catch(e:CancellationException){throw e}catch(e:Throwable){modelState="AI load failed: "+(e.message?:"unknown error")}}
     LaunchedEffect(Unit){while(true){timer=HunterTimer.status(context);delay(1000L)}}
@@ -47,16 +56,16 @@ fun HunterAiScreen(){
         Text(modelState,style=MaterialTheme.typography.bodySmall)
         if(!GemmaModel.installed(context) || downloading){
             if(downloading) Text("Installing model: "+progress+"%")
-            else Button(onClick={acceptTerms=true},enabled=!busy){Text("Install Gemma ("+GemmaModel.sizeLabel(context)+")")}
+            else Button(onClick={acceptTerms=true},enabled=!busy){Text((if(GemmaModel.importOnly(context))"Import Hunter model (" else "Install Gemma (")+GemmaModel.sizeLabel(context)+")")}
         }
         if(acceptTerms) AlertDialog(onDismissRequest={acceptTerms=false},title={Text("Gemma model setup")},text={Column{
-            Text("One-time internet download. Chat then runs locally. Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms. By installing, you agree to those terms, including the prohibited-use restrictions.")
+            Text((if(GemmaModel.importOnly(context))"Select the matching extracted GGUF from the model artifact. Import and chat work offline. " else "One-time internet download. Chat then runs locally. ")+"Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms. By installing, you agree to those terms, including the prohibited-use restrictions.")
             TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/terms")))}){Text("Read Gemma Terms")}
             TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/prohibited_use_policy")))}){Text("Read prohibited-use policy")}
-        }},confirmButton={TextButton(onClick={acceptTerms=false;downloading=true;progress=0;scope.launch{
+        }},confirmButton={TextButton(onClick={acceptTerms=false;if(GemmaModel.importOnly(context)){pickModel.launch(arrayOf("*/*"))}else{downloading=true;progress=0;scope.launch{
             try{GemmaModel.download(context){n->progress=n};CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}
             catch(e:CancellationException){throw e}catch(e:Throwable){modelState=e.message?:"Installation failed"}finally{downloading=false}
-        }}){Text("Agree and download")}},dismissButton={TextButton(onClick={acceptTerms=false}){Text("Cancel")}})
+        }}}){Text(if(GemmaModel.importOnly(context))"Agree and select GGUF" else "Agree and download")}},dismissButton={TextButton(onClick={acceptTerms=false}){Text("Cancel")}})
         Card(Modifier.fillMaxWidth()){
             Column(Modifier.padding(10.dp)){
                 Text(timer)

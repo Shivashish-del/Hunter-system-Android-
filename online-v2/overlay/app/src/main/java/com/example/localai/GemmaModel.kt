@@ -1,6 +1,7 @@
 package com.example.localai
 
 import android.content.Context
+import android.net.Uri
 import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -34,6 +35,35 @@ object GemmaModel {
         val f=file(c)
         check(installed(c)&&hash(f)==expectedHash(c)){"Install the verified Gemma model first."}
         f
+    }
+    fun importOnly(c:Context)=c.getString(R.string.hunter_gemma_url).isBlank()
+    suspend fun importFile(c:Context,uri:Uri,onProgress:(Int)->Unit)=withContext(Dispatchers.IO){
+        mutex.withLock {
+            val f=file(c);val size=expectedBytes(c);val sha=expectedHash(c)
+            if(installed(c)&&hash(f)==sha){onProgress(100);return@withLock}
+            check(modelDir(c).usableSpace>size+50000000L){"Not enough free storage."}
+            val part=File(f.parentFile,f.name+".partial")
+            try {
+                var count=0L
+                var last=-1
+                val stream=c.contentResolver.openInputStream(uri)?:error("Could not open selected GGUF.")
+                stream.buffered().use{input->part.outputStream().buffered().use{out->
+                    val buffer=ByteArray(256*1024)
+                    while(true){
+                        coroutineContext.ensureActive()
+                        val n=input.read(buffer);if(n<0)break
+                        count+=n;check(count<=size){"Wrong model file size."}
+                        out.write(buffer,0,n)
+                        val progress=(count*100/size).toInt()
+                        if(progress!=last){last=progress;onProgress(progress)}
+                    }
+                }}
+                check(count==size&&hash(part)==sha){"Wrong model file or checksum mismatch."}
+                if(f.exists())check(f.delete())
+                check(part.renameTo(f)){"Could not install model."}
+                onProgress(100)
+            } finally {part.delete()}
+        }
     }
     suspend fun download(c:Context,onProgress:(Int)->Unit)=withContext(Dispatchers.IO){
         mutex.withLock {

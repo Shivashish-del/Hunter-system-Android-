@@ -15,8 +15,8 @@ def once(s, old, new):
     return s.replace(old, new, 1)
 def gradle(s):
     s = once(s, "  namespace = ", '  ndkVersion = "27.2.12479018"\n  namespace = ')
-    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "3.0-hunter-intelligence-preview"')
-    s = once(s, 'versionCode = 1', 'versionCode = 6')
+    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "3.1-hunter-intelligence-compact"')
+    s = once(s, 'versionCode = 1', 'versionCode = 7')
     s = once(s, 'dependencies {', 'dependencies {\n  implementation("com.google.android.gms:play-services-ads:25.4.0")\n  implementation("com.google.android.ump:user-messaging-platform:4.0.0")')
     return s
 edit("app/build.gradle.kts", gradle)
@@ -63,7 +63,12 @@ edit("app/src/main/cpp/hunter_llama_jni.cpp", tune_native)
 base_url = "https://huggingface.co/ggml-org/gemma-3-270m-it-qat-GGUF/resolve/6ce4ddddcdf37dbc7643261681a33fa29efff3b4/gemma-3-270m-it-qat-Q4_0.gguf"
 base_sha = "3626e245220ca4a1c5911eb4010b3ecb7bdbf5bc53c79403c21355354d1e2dc6"
 custom = [os.getenv(k,"").strip() for k in ("HUNTER_MODEL_URL","HUNTER_MODEL_SHA256","HUNTER_MODEL_BYTES")]
-if any(custom):
+if os.getenv("HUNTER_IMPORT_ONLY") == "true":
+    url, sha, size = custom
+    assert not url and re.fullmatch(r"[0-9a-f]{64}",sha)
+    assert 10000000 <= int(size) <= 250000000
+    label = "Hunter Intelligence 1.0 compact fine-tune preview"
+elif any(custom):
     assert all(custom), "Set all three trained-model variables together"
     url, sha, size = custom
     assert url.startswith("https://") and re.fullmatch(r"[0-9a-f]{64}",sha)
