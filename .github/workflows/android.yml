@@ -1,9 +1,9 @@
-name: Build Hunter System Online AI APK
+name: Build Hunter System Compact Local AI APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [feature/hunter-online-ai-v2]
+    branches: [feature/hunter-local-ai-v2]
 
 permissions:
   contents: read
@@ -14,12 +14,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Backend policy tests
-        run: node --test online-v2/backend/policy.test.mjs
-      - name: Prepare online Android source
+      - name: Prepare compact local Android source
         env:
-          HUNTER_AI_ENDPOINT: ${{ vars.HUNTER_AI_ENDPOINT }}
-          FIREBASE_ANDROID_CONFIG_B64: ${{ vars.FIREBASE_ANDROID_CONFIG_B64 }}
           ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
           ADMOB_AD_UNIT: ${{ vars.ADMOB_AD_UNIT }}
           ENABLE_LIVE_ADS: ${{ vars.ENABLE_LIVE_ADS }}
@@ -33,7 +29,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
@@ -43,10 +39,20 @@ jobs:
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+      - name: Download and verify compact local model
+        run: |
+          set -euo pipefail
+          mkdir -p android-project/app/src/main/assets
+          cd android-project/app/src/main/assets
+          curl --fail --location --retry 4 --retry-all-errors "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/c6f2d396a5faa22c9722908d47e8da81a5d8cebc/SmolLM2-135M-Instruct-Q4_K_M.gguf" -o SmolLM2-135M-Instruct-Q4_K_M.gguf
+          echo "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d  SmolLM2-135M-Instruct-Q4_K_M.gguf" | sha256sum --check
+      - name: Test local safety rules
+        working-directory: android-project
+        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.LocalSafetyTest
       - name: Build debug APK
         working-directory: android-project
         run: gradle --no-daemon --stacktrace assembleDebug
-      - name: Verify online-only APK and size
+      - name: Verify bundled compact local AI and size
         working-directory: android-project
         run: |
           set -euo pipefail
@@ -54,13 +60,13 @@ jobs:
           test -s "$apk"
           test "$(stat -c%s "$apk")" -lt 200000000
           unzip -Z1 "$apk" > apk-entries.txt
-          if grep -Ei '\.gguf$|libhunter_llama_jni\.so$' apk-entries.txt; then
-            echo "Unexpected offline AI asset"; exit 1
-          fi
+          unzip -p "$apk" assets/SmolLM2-135M-Instruct-Q4_K_M.gguf | sha256sum | grep -F '2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d'
+          grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
+          grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
           ls -lh "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Hunter-System-Online-AI-Preview-APK
+          name: Hunter-System-Compact-Local-AI-Preview-APK
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
