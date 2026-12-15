@@ -19,7 +19,7 @@ jobs:
       - name: Prepare online Android source
         env:
           HUNTER_AI_ENDPOINT: ${{ vars.HUNTER_AI_ENDPOINT }}
-          FIREBASE_ANDROID_CONFIG_B64: @FIREBASE_ANDROID_CONFIG_B64@
+          FIREBASE_ANDROID_CONFIG_B64: ${{ vars.FIREBASE_ANDROID_CONFIG_B64 }}
           ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
           ADMOB_AD_UNIT: ${{ vars.ADMOB_AD_UNIT }}
           ENABLE_LIVE_ADS: ${{ vars.ENABLE_LIVE_ADS }}
