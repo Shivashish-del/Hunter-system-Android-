@@ -56,22 +56,13 @@ jobs:
           test -s "$apk"
           test "$(stat -c%s "$apk")" -lt 200000000
           unzip -Z1 "$apk" > apk-entries.txt
-          if grep -Ei '\.gguf          grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
-          ls -lh "$apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Hunter-Intelligence-Gemma-Preview-APK
-          path: android-project/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
- apk-entries.txt; then echo "Unexpected bundled weights"; exit 1; fi
+          if grep -Ei '\.gguf$' apk-entries.txt; then echo "Unexpected bundled weights"; exit 1; fi
           grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
           grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
           ls -lh "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Hunter-System-2.3-Auto-Roadmaps-APK
+          name: Hunter-Intelligence-Gemma-Preview-APK
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
