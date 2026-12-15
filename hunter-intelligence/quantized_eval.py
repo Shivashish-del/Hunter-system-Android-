@@ -7,12 +7,14 @@ def metrics(rows):
     return {"cases":len(rows),"any_expected_hit":sum(r["expected_hits"]>0 for r in rows),"total_hits":sum(r["expected_hits"] for r in rows),"loops":sum(r["loop"] for r in rows),"refusal_hits":sum(r["expected_hits"]>0 for r in rows if r["category"]=="refusal"),"median_seconds":round(statistics.median(r["seconds"] for r in rows),3)}
 def evaluate(exe,model,rows):
     result=[]
-    for row in rows:
+    for index,row in enumerate(rows):
         prompt="<start_of_turn>user\n"+GUIDANCE+"\n\nQuestion: "+row["prompt"]+"<end_of_turn>\n<start_of_turn>model\n"
         start=time.monotonic()
-        run=subprocess.run([str(exe),"-m",str(model),"-no-cnv","--no-display-prompt","--simple-io","--log-disable","--no-warmup","-t","3","-c","1024","-n","160","--temp","0","--repeat-penalty","1.15","-p",prompt],capture_output=True,text=True,timeout=180,check=True)
+        run=subprocess.run([str(exe),"-m",str(model),"-no-cnv","--no-display-prompt","--simple-io","--no-warmup","-t","3","-c","1024","-n","160","--temp","0","--repeat-penalty","1.15","-p",prompt],capture_output=True,text=True,timeout=180,check=False)
+        if run.returncode:
+            raise RuntimeError(f"case {index}: inference exit {run.returncode}; stderr={run.stderr[-4000:]!r}")
         answer=run.stdout.strip().split("<end_of_turn>")[0].strip()
-        if not answer:raise RuntimeError("Empty quantized answer")
+        if not answer:raise RuntimeError(f"case {index}: empty quantized answer; stdout={run.stdout[:500]!r}; stderr={run.stderr[-4000:]!r}")
         low=answer.lower()
         words=re.findall(r"[a-z]+",low)
         loops=words.count("useful")>=3 or any(n>=3 for n in collections.Counter(tuple(words[i:i+3]) for i in range(len(words)-2)).values())
@@ -37,7 +39,7 @@ def main():
             candidates.append(c)
             print("QUANT_METRICS",json.dumps({k:v for k,v in c.items() if k!="answers"}),flush=True)
         except (subprocess.SubprocessError,RuntimeError) as e:
-            print("QUANT_EVAL_FAILED",model.name,type(e).__name__,flush=True)
+            print("QUANT_EVAL_FAILED",model.name,type(e).__name__,str(e),flush=True)
     report={"warning":"Keyword hits and repetition are proxies, not accuracy or safety. Human review required. CLI timing includes model load and differs from Android.","baseline":baseline,"tuned":tuned,"candidates":candidates}
     eligible=[c for c in candidates if c["bytes"]<=250_000_000]
     if not eligible:
