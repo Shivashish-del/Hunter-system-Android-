@@ -24,8 +24,11 @@ jobs:
           mkdir -p android-project
           unzip -q hunter-system.zip -d android-project
           test -f android-project/settings.gradle.kts
-          test -f android-project/gradlew
           test -f android-project/app/src/main/cpp/CMakeLists.txt
+          test -f android-project/app/build.gradle.kts
+          test -f android-project/gradle/wrapper/gradle-wrapper.properties
+          # Match the NDK installed by this workflow.
+          sed -i '/^android {/a\  ndkVersion = "27.2.12479018"' android-project/app/build.gradle.kts
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -40,6 +43,19 @@ jobs:
         shell: bash
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Create debug keystore
+        shell: bash
+        working-directory: android-project
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Download and verify Qwen model
         shell: bash
@@ -59,10 +75,20 @@ jobs:
           ANDROID_NDK_VERSION: 27.2.12479018
         run: |
           set -euo pipefail
-          chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          gradle --no-daemon --stacktrace assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify bundled AI in APK
+        shell: bash
+        working-directory: android-project
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          unzip -p "$apk" assets/qwen2.5-0.5b-instruct-q4_k_m.gguf | sha256sum | grep -F '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
+          unzip -Z1 "$apk" > apk-entries.txt
+          grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
+          grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
 
       - name: Upload AI-enabled APK
         uses: actions/upload-artifact@v4
