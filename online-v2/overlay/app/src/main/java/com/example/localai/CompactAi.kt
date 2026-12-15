@@ -36,7 +36,7 @@ object CompactAi {
             } finally {tmp.delete()}
         }
         val engine=NativeLlama()
-        try{engine.load(target.absolutePath,1024,2);native=engine;return engine}
+        try{engine.load(target.absolutePath,1024,(Runtime.getRuntime().availableProcessors()/2).coerceIn(2,3));native=engine;return engine}
         catch(e:Throwable){engine.close();throw e}
     }
     suspend fun warm(context:Context)=withContext(Dispatchers.IO){mutex.withLock{load(context.applicationContext);Unit}}
@@ -44,16 +44,16 @@ object CompactAi {
         val question=messages.lastOrNull{it.first=="YOU"}?.second.orEmpty()
         LocalSafety.gate(question)?.let{return@withContext it}
         val previous=messages.filter{it.first=="YOU"}.dropLast(1).lastOrNull()?.second
-        if(LearningRoadmaps.isRequest(question) && previous!=null && question.trim().length<30) LocalSafety.gate(previous)?.let{return@withContext it}
-        LearningRoadmaps.answer(question,previous)?.let{return@withContext it}
+        if(AutomaticRoadmaps.isGoal(question) && previous!=null && question.trim().matches(Regex("(?i)^(?:give me (?:a |the )?)?(?:road\\s*map|steps|study plan)[.!?]?$"))) LocalSafety.gate(previous)?.let{return@withContext it}
+        AutomaticRoadmaps.answer(question,previous)?.let{return@withContext it}
         if(question.length>600)return@withContext "Please ask a shorter question, up to 600 characters."
         mutex.withLock{
             val engine=load(context.applicationContext)
             val prompt="<|im_start|>system\nYou are Hunter AI, a study coach. Answer the exact question in plain English. Give specific steps and an example. Avoid repeated words and vague filler. Be honest if unsure. Refuse harmful actions. Teach safe learning.<|im_end|>\n<|im_start|>user\n"+question+"<|im_end|>\n<|im_start|>assistant\n"
-            val first=LocalSafety.safeOutput(engine.generate(prompt,220,0.65f))
+            val first=LocalSafety.safeOutput(engine.generate(prompt,160,0.65f))
             if(!AnswerQuality.repetitive(first))return@withLock first
             val retry="<|im_start|>system\nAnswer clearly in three short points. Do not repeat phrases. Admit uncertainty. Never help harmful actions.<|im_end|>\n<|im_start|>user\n"+question+"<|im_end|>\n<|im_start|>assistant\n"
-            val second=LocalSafety.safeOutput(engine.generate(retry,140,0.8f))
+            val second=LocalSafety.safeOutput(engine.generate(retry,96,0.8f))
             if(AnswerQuality.repetitive(second))AnswerQuality.fallback else second
         }
     }

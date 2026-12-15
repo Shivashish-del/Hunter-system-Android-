@@ -15,8 +15,8 @@ def once(s, old, new):
     return s.replace(old, new, 1)
 def gradle(s):
     s = once(s, "  namespace = ", '  ndkVersion = "27.2.12479018"\n  namespace = ')
-    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "2.2-local-ai-learning"')
-    s = once(s, 'versionCode = 1', 'versionCode = 4')
+    s = once(s, 'versionName = "1.1-local-ai"', 'versionName = "2.3-local-ai-auto-roadmaps"')
+    s = once(s, 'versionCode = 1', 'versionCode = 5')
     s = once(s, 'dependencies {', 'dependencies {\n  implementation("com.google.android.gms:play-services-ads:25.4.0")\n  implementation("com.google.android.ump:user-messaging-platform:4.0.0")')
     return s
 edit("app/build.gradle.kts", gradle)
