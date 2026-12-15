@@ -1,100 +1,66 @@
-name: Build Hunter System Local AI APK
+name: Build Hunter System Online AI APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/hunter-online-ai-v2]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Android APK with bundled local AI
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-
+    timeout-minutes: 45
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Extract Android source
-        shell: bash
+      - uses: actions/checkout@v4
+      - name: Backend policy tests
+        run: node --test online-v2/backend/policy.test.mjs
+      - name: Prepare online Android source
+        env:
+          HUNTER_AI_ENDPOINT: ${{ vars.HUNTER_AI_ENDPOINT }}
+          FIREBASE_ANDROID_CONFIG_B64: @FIREBASE_ANDROID_CONFIG_B64@
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_AD_UNIT: ${{ vars.ADMOB_AD_UNIT }}
+          ENABLE_LIVE_ADS: ${{ vars.ENABLE_LIVE_ADS }}
         run: |
           set -euo pipefail
-          test -f hunter-system.zip
           mkdir -p android-project
           unzip -q hunter-system.zip -d android-project
-          test -f android-project/settings.gradle.kts
-          test -f android-project/app/src/main/cpp/CMakeLists.txt
-          test -f android-project/app/build.gradle.kts
-          test -f android-project/gradle/wrapper/gradle-wrapper.properties
-          # Match the NDK installed by this workflow.
-          sed -i '/^android {/a\  ndkVersion = "27.2.12479018"' android-project/app/build.gradle.kts
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+          python3 online-v2/prepare.py android-project
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android SDK, NDK and CMake
-        shell: bash
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
-
-      - name: Create debug keystore
-        shell: bash
+      - name: Create preview debug keystore
         working-directory: android-project
         run: |
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-
-      - name: Download and verify Qwen model
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p android-project/app/src/main/assets
-          curl --fail --location --retry 5 --retry-all-errors \
-            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf" \
-            --output android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf
-          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf" | sha256sum --check
-          test "$(stat -c%s android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf)" -gt 450000000
-
       - name: Build debug APK
-        shell: bash
         working-directory: android-project
-        env:
-          ANDROID_NDK_VERSION: 27.2.12479018
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --stacktrace assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Verify bundled AI in APK
-        shell: bash
+        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Verify online-only APK and size
         working-directory: android-project
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
-          unzip -p "$apk" assets/qwen2.5-0.5b-instruct-q4_k_m.gguf | sha256sum | grep -F '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
+          test -s "$apk"
+          test "$(stat -c%s "$apk")" -lt 200000000
           unzip -Z1 "$apk" > apk-entries.txt
-          grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
-
-      - name: Upload AI-enabled APK
-        uses: actions/upload-artifact@v4
+          if grep -Ei '\.gguf$|libhunter_llama_jni\.so$' apk-entries.txt; then
+            echo "Unexpected offline AI asset"; exit 1
+          fi
+          ls -lh "$apk"
+      - uses: actions/upload-artifact@v4
         with:
-          name: Hunter-System-Local-AI-APK
-          path: android-project/app/build/outputs/apk/debug/*.apk
+          name: Hunter-System-Online-AI-Preview-APK
+          path: android-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          compression-level: 0
           retention-days: 14
