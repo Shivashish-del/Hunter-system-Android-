@@ -31,7 +31,7 @@ fun HunterAiScreen(){
     val messages=remember{mutableStateListOf<Pair<String,String>>()}
     var input by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
-    var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing Gemma..." else "Roadmaps ready. Install Gemma for chat.")}
+    var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing Gemma..." else if(GemmaModel.bundled(context))"Preparing Hunter AI..." else "Roadmaps ready. Install Gemma for chat.")}
     var downloading by remember{mutableStateOf(false)}
     var progress by remember{mutableStateOf(0)}
     var acceptTerms by remember{mutableStateOf(false)}
@@ -47,15 +47,27 @@ fun HunterAiScreen(){
         }
     }
     val scroll=rememberScrollState()
-    LaunchedEffect(Unit){if(GemmaModel.installed(context))try{CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}catch(e:CancellationException){throw e}catch(e:Throwable){modelState="AI load failed: "+(e.message?:"unknown error")}}
+    var retry by remember{mutableStateOf(0)}
+    LaunchedEffect(retry){
+        if(GemmaModel.bundled(context)||GemmaModel.installed(context)){
+            downloading=true
+            try{
+                if(GemmaModel.bundled(context))GemmaModel.installBundled(context){n->progress=n}
+                CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"
+            }catch(e:CancellationException){throw e}catch(e:Throwable){modelState="AI load failed: "+(e.message?:"unknown error")}
+            finally{downloading=false}
+        }
+    }
     LaunchedEffect(Unit){while(true){timer=HunterTimer.status(context);delay(1000L)}}
     LaunchedEffect(messages.size){scroll.animateScrollTo(scroll.maxValue)}
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
         Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
         Text(modelState,style=MaterialTheme.typography.bodySmall)
+        if(GemmaModel.bundled(context)) Text("Gemma is provided under the Gemma Terms of Use: ai.google.dev/gemma/terms",style=MaterialTheme.typography.bodySmall)
         if(!GemmaModel.installed(context) || downloading){
             if(downloading) Text("Installing model: "+progress+"%")
+            else if(GemmaModel.bundled(context)) Button(onClick={retry++},enabled=!busy){Text("Retry AI initialization")}
             else Button(onClick={acceptTerms=true},enabled=!busy){Text((if(GemmaModel.importOnly(context))"Import Hunter model (" else "Install Gemma (")+GemmaModel.sizeLabel(context)+")")}
         }
         if(acceptTerms) AlertDialog(onDismissRequest={acceptTerms=false},title={Text("Gemma model setup")},text={Column{
@@ -99,7 +111,7 @@ fun HunterAiScreen(){
                     }
                 }
             }
-        },modifier=Modifier.fillMaxWidth(),enabled=!busy&&input.isNotBlank()){Text(if(busy)"Thinking..." else "Send")}
+        },modifier=Modifier.fillMaxWidth(),enabled=!busy&&!downloading&&input.isNotBlank()){Text(if(busy)"Thinking..." else "Send")}
         (context as? ComponentActivity)?.let{activity->TextButton(onClick={GoalAds.privacyOptions(activity)}){Text("Ad privacy options")}}
     }
 }
