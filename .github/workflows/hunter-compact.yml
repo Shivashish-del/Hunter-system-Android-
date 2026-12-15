@@ -47,6 +47,7 @@ jobs:
           cmake --build llama.cpp/build --config Release -j 3 --target llama-quantize llama-completion
       - name: Convert and quantize trained weights
         run: |
+          python hunter-intelligence/repair_tokenizer.py trained/merged
           python llama.cpp/convert_hf_to_gguf.py trained/merged --outfile hunter-f16.gguf --outtype f16
           llama.cpp/build/bin/llama-quantize --token-embedding-type q4_0 --output-tensor-type q4_0 hunter-f16.gguf Hunter-Q4_0.gguf Q4_0 3
           llama.cpp/build/bin/llama-quantize --token-embedding-type q4_0 --output-tensor-type q4_0 hunter-f16.gguf Hunter-Q3_K_S.gguf Q3_K_S 3
