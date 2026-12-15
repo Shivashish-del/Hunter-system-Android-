@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: hunter-intelligence-pilot-training
+  cancel-in-progress: false
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -30,7 +33,9 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Training not started: owner must accept Gemma terms, add HF_TOKEN secret and set ENABLE_HUNTER_TRAINING=true."
+            if [ "$ENABLE_TRAINING" != "true" ]; then echo "::error::ENABLE_HUNTER_TRAINING must be true."; fi
+            if [ -z "$HF_TOKEN" ]; then echo "::error::HF_TOKEN secret is missing."; fi
+            exit 1
           fi
       - uses: actions/setup-python@v5
         if: ${{ steps.ready.outputs.ready == 'true' }}
