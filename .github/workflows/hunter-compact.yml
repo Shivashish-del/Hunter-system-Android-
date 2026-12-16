@@ -1,13 +1,13 @@
-name: Hunter Intelligence all-in-one offline APK
+name: Hunter Hybrid APK
 on:
   push:
-    branches: [feature/hunter-intelligence-bundled]
+    branches: [feature/hunter-hybrid]
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: hunter-intelligence-bundled
+  group: hunter-hybrid
   cancel-in-progress: false
 jobs:
   build:
@@ -73,7 +73,7 @@ jobs:
           echo "MODEL_BYTES=$(stat -c%s ../compact/Hunter-Intelligence-1.0.gguf)"
       - uses: actions/upload-artifact@v4
         with:
-          name: Hunter-Intelligence-All-In-One-APK
+          name: Hunter-Hybrid-APK
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
