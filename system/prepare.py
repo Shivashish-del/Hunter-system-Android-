@@ -30,10 +30,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.example.localai.GemmaModel
+import com.example.localai.CompactAi
+import kotlinx.coroutines.*
 import com.example.system.HunterSystemScreen
 import com.example.ui.screens.HunterAiScreen
 import com.example.ui.theme.MyApplicationTheme
 class MainActivity:ComponentActivity(){
+ override fun onStop(){super.onStop();CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{
   LaunchedEffect(Unit){try{GemmaModel.installBundled(this@MainActivity){}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}}
   MyApplicationTheme{var tab by remember{mutableStateOf(0)}

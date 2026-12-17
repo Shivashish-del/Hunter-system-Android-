@@ -33,10 +33,21 @@ object GameEngine {
     fun titles(s: HunterState) = listOfNotNull("Awakened".takeIf { totalXp(s)>0 }, "Steady Learner".takeIf { completed(s).size>=10 }, "Boss Clear".takeIf { completed(s).any { it.period=="boss" } })
 
     fun difficulty(s: HunterState, today: LocalDate): Int {
-        val recent = s.days.filter { !it.rest && LocalDate.parse(it.date)<today }.takeLast(14)
-        val quests = recent.flatMap { it.quests }.filter { it.period=="daily" }
-        if (quests.size<6) return 5
-        val rate = quests.count { it.done }.toDouble()/quests.size
+        val first = s.days.firstOrNull()?.date ?: return 5
+        val records = s.days.associateBy { it.date }
+        var scheduled = 0
+        var done = 0
+        for (offset in 1L..14L) {
+            val date = today.minusDays(offset).toString()
+            if (date < first) continue
+            val record = records[date]
+            if (record?.rest == true) continue
+            val daily = record?.quests?.filter { it.period=="daily" }
+            scheduled += daily?.size ?: s.goals.size
+            done += daily?.count { it.done } ?: 0
+        }
+        if (scheduled<6) return 5
+        val rate = done.toDouble()/scheduled
         return if(rate>=0.85) 15 else if(rate>=0.6) 10 else 5
     }
 

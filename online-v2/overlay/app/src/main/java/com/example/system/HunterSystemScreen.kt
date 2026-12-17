@@ -62,7 +62,7 @@ fun HunterSystemScreen() {
             }catch(_:Exception){message="Backup export failed."}
         }
     }
-    val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    val importBackup=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)scope.launch{
             try{
                 pendingImport=withContext(Dispatchers.IO){
@@ -134,6 +134,6 @@ fun HunterSystemScreen() {
             }
             Button(onClick={export.launch("hunter-backup-$date.json")},enabled=!busy){Text("Export backup")}
         }
-        Button(onClick={import.launch(arrayOf("application/json"))},enabled=!busy){Text("Restore backup")}
+        Button(onClick={importBackup.launch(arrayOf("application/json"))},enabled=!busy){Text("Restore backup")}
     }
 }
