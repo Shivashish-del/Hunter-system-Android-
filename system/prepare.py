@@ -1,0 +1,108 @@
+"""Build the database-free Hunter edition from the existing Android source archive."""
+import runpy, shutil, sys
+from pathlib import Path
+root=Path(sys.argv[1]); project=Path(__file__).resolve().parents[1]
+runpy.run_path(str(project/'online-v2/prepare.py'),run_name='__main__')
+settings=root/'settings.gradle.kts'
+settings.write_text(settings.read_text().replace('plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }', ''))
+java=root/'app/src/main/java/com/example'
+keep={'localai','system','online','ui'}
+for p in java.iterdir():
+    if p.name not in keep:
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+for p in (java/'online').iterdir():
+    if p.name!='HunterTimer.kt':p.unlink()
+for p in (java/'ui').iterdir():
+    if p.name not in {'screens','theme'}:shutil.rmtree(p)
+for p in (java/'ui/screens').iterdir():
+    if p.name!='HunterAiScreen.kt':p.unlink()
+p=java/'ui/screens/HunterAiScreen.kt'
+s=p.read_text().replace('import com.example.online.GoalAds\n','')
+s='\n'.join(line for line in s.splitlines() if 'GoalAds.privacyOptions' not in line)+'\n'
+p.write_text(s)
+p=java/'localai/CompactAi.kt';s=p.read_text()
+s=s.replace('val evidence=if(research)lookup(topic) else null','if(research)return@withContext "This edition is offline. Use a browser separately for current research."\n        val evidence:Pair<String,String>?=null')
+p.write_text(s)
+(java/'MainActivity.kt').write_text('''package com.example
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import com.example.localai.GemmaModel
+import com.example.localai.CompactAi
+import kotlinx.coroutines.*
+import com.example.system.HunterSystemScreen
+import com.example.ui.screens.HunterAiScreen
+import com.example.ui.theme.MyApplicationTheme
+class MainActivity:ComponentActivity(){
+ override fun onStop(){super.onStop();CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{
+  LaunchedEffect(Unit){try{GemmaModel.installBundled(this@MainActivity){}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}}
+  MyApplicationTheme{var tab by remember{mutableStateOf(0)}
+   Scaffold(bottomBar={NavigationBar{
+    NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("S")},label={Text("System")})
+    NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("AI")},label={Text("Local AI")})
+   }}){padding->Box(Modifier.padding(padding)){if(tab==0)HunterSystemScreen() else HunterAiScreen()}}
+  }
+ }}
+}
+''')
+(root/'app/src/main/AndroidManifest.xml').write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+ <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="Hunter System Offline" android:theme="@style/Theme.MyApplication">
+  <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <receiver android:name=".online.HunterTimerReceiver" android:exported="false"/>
+  <receiver android:name=".system.SystemReminderReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+ </application>
+</manifest>''')
+(root/'build.gradle.kts').write_text('''plugins {
+ alias(libs.plugins.android.application) apply false
+ alias(libs.plugins.kotlin.compose) apply false
+}
+''')
+(root/'app/build.gradle.kts').write_text('''plugins {
+ alias(libs.plugins.android.application)
+ alias(libs.plugins.kotlin.compose)
+}
+android {
+ namespace = "com.example"
+ compileSdk = 36
+ ndkVersion = "27.2.12479018"
+ defaultConfig {
+  applicationId = "com.aistudio.hunterindris.xrtz.offline"
+  minSdk = 26
+  targetSdk = 36
+  versionCode = 1
+  versionName = "1.0-system-offline-preview"
+  ndk { abiFilters += "arm64-v8a" }
+ }
+ externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+ compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+ buildFeatures { compose = true; buildConfig = true }
+ androidResources { noCompress += "gguf" }
+}
+dependencies {
+ implementation(platform(libs.androidx.compose.bom))
+ implementation(libs.androidx.activity.compose)
+ implementation(libs.androidx.compose.material3)
+ implementation(libs.androidx.compose.ui)
+ implementation(libs.androidx.compose.ui.tooling.preview)
+ implementation(libs.androidx.core.ktx)
+ implementation(libs.kotlinx.coroutines.android)
+ implementation(libs.moshi.kotlin)
+ testImplementation(libs.junit)
+ testImplementation(libs.kotlinx.coroutines.test)
+}
+''')
+# Exclude legacy DB-dependent tests; run the independent System contract/game suite.
+tests=root/'app/src/test'
+for p in tests.rglob('*.kt'):
+    if p.name!='HunterSystemTest.kt':p.unlink()
+for p in java.rglob('*.kt'):
+    assert 'androidx.room' not in p.read_text(),p
+print('Database-free, cloud-free offline edition prepared')

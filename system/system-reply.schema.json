@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hunter System suggestion",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "template", "minutes"],
+  "properties": {
+    "version": {"type": "integer", "const": 1},
+    "template": {"enum": ["study_review", "coding_practice", "wellbeing_reflection", "rest"]},
+    "minutes": {"type": "integer", "enum": [0, 5, 10, 15]}
+  },
+  "if": {"properties": {"template": {"const": "rest"}}},
+  "then": {"properties": {"minutes": {"const": 0}}},
+  "else": {"properties": {"minutes": {"enum": [5, 10, 15]}}}
+}

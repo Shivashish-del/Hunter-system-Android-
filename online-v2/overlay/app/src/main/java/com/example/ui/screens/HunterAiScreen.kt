@@ -15,6 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.system.SystemService
+import com.example.system.ReplySource
+import com.example.system.contract.SystemGoal
+import com.example.system.model.CompactSystemModel
+import kotlinx.coroutines.CoroutineScope
 import com.example.localai.CompactAi
 import com.example.localai.GemmaModel
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +51,10 @@ fun HunterAiScreen(){
             }
         }
     }
+    val systemService=remember(context){SystemService(CompactSystemModel(context))}
+    var systemMode by remember{mutableStateOf(false)}
+    var systemGoal by remember{mutableStateOf(SystemGoal.STUDY)}
+    DisposableEffect(Unit){onDispose{CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}}
     val scroll=rememberScrollState()
     var retry by remember{mutableStateOf(0)}
     LaunchedEffect(retry){
@@ -63,6 +72,16 @@ fun HunterAiScreen(){
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
         Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("System quests")
+            Switch(checked=systemMode,onCheckedChange={systemMode=it},enabled=!busy)
+        }
+        if(systemMode){
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                SystemGoal.values().forEach{goal->FilterChip(selected=systemGoal==goal,onClick={systemGoal=goal},label={Text(goal.label)},enabled=!busy)}
+            }
+            Text("Offline suggestions. Progress and rewards are not recorded in this preview.",style=MaterialTheme.typography.bodySmall)
+        }
         Text(modelState,style=MaterialTheme.typography.bodySmall)
         if(GemmaModel.bundled(context)) Text("Gemma is provided under the Gemma Terms of Use: ai.google.dev/gemma/terms",style=MaterialTheme.typography.bodySmall)
         if(!GemmaModel.installed(context) || downloading){
@@ -95,7 +114,7 @@ fun HunterAiScreen(){
             val prompt=input.trim()
             if(prompt.isNotEmpty()){
                 input=""
-                val action=runCatching{HunterTimer.command(context,prompt)}.getOrElse{"Timer action failed."}
+                val action=if(systemMode)null else runCatching{HunterTimer.command(context,prompt)}.getOrElse{"Timer action failed."}
                 if(action!=null){
                     messages.add("TIMER" to action);timer=HunterTimer.status(context)
                     if(action.startsWith("Timer started")&&Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -103,8 +122,14 @@ fun HunterAiScreen(){
                     messages.add("YOU" to prompt);busy=true
                     scope.launch{
                         try{
-                            val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
-                            messages.add("HUNTER AI" to answer)
+                            if(systemMode){
+                                val result=systemService.suggest(systemGoal,prompt)
+                                val notice=if(result.source==ReplySource.FALLBACK) "Offline fallback suggestion.\n" else ""
+                                messages.add("SYSTEM" to (notice+result.reply.display()))
+                            }else{
+                                val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
+                                messages.add("HUNTER AI" to answer)
+                            }
                         }catch(e:CancellationException){throw e}
                         catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Local inference failed."))}
                         finally{busy=false}
@@ -115,3 +140,4 @@ fun HunterAiScreen(){
         (context as? ComponentActivity)?.let{activity->TextButton(onClick={GoalAds.privacyOptions(activity)}){Text("Ad privacy options")}}
     }
 }
+
