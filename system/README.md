@@ -54,7 +54,7 @@ Exactly three fields, no additional properties:
 {"version":1,"template":"study_review","minutes":5}
 ```
 
-`version` is integer 1. `template` must match the selected goal: `study_review`, `coding_practice` or `rest`. Study/coding minutes are integers 5, 10 or 15; rest minutes are 0. Duplicate keys, string/numeric coercion, missing keys, unknown fields, markdown fences, trailing content and oversized replies are rejected. One retry is permitted. Failures use a deterministic 5-minute safe template; rest bypasses inference. Cancellation propagates.
+`version` is integer 1. `template` must match the selected goal: `study_review`, `coding_practice`, `wellbeing_reflection` or `rest`. Study/coding/wellbeing minutes are integers 5, 10 or 15; rest minutes are 0. Duplicate keys, string/numeric coercion, missing keys, unknown fields, markdown fences, trailing content and oversized replies are rejected. One retry is permitted. Failures use a deterministic 5-minute safe template; rest bypasses inference. Cancellation propagates.
 
 The System displays only trusted template text, never arbitrary model-authored activities. Food restriction, sleep deprivation, strenuous exercise and punishments cannot be encoded. General chat is a separate existing feature with its own local safety filter; it is not the authority for game actions. System output never awards XP, edits files, runs code or calls arbitrary tools.
 

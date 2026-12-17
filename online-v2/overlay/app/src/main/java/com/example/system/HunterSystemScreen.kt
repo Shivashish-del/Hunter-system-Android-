@@ -83,7 +83,7 @@ fun HunterSystemScreen() {
         }catch(e:CancellationException){throw e}catch(_:Exception){message="Progress file could not be read. Restore a backup; the file has not been reset."}
     }
     LaunchedEffect(Unit){while(true){delay(30000);date=LocalDate.now()}}
-    LaunchedEffect(date){if(state!=null)update{GameEngine.today(it,date)}}
+    LaunchedEffect(date,busy){if(state!=null&&!busy&&state!!.days.none{it.date==date.toString()})update{GameEngine.today(it,date)}}
     if(pendingImport!=null)AlertDialog(onDismissRequest={pendingImport=null},title={Text("Restore backup?")},
         text={Text("This replaces the current System progress. Export a backup first if you want to keep it.")},
         confirmButton={TextButton(onClick={
@@ -111,7 +111,7 @@ fun HunterSystemScreen() {
             }
             Button(onClick={busy=true;scope.launch{
                 try{
-                    val goal=if(s.goals.first()=="coding")SystemGoal.CODING else SystemGoal.STUDY
+                    val goal=when(s.goals.first()){ "coding"->SystemGoal.CODING; "wellbeing"->SystemGoal.WELLBEING; else->SystemGoal.STUDY }
                     val result=service.suggest(goal,GameEngine.memory(s,date))
                     message=(if(result.source==ReplySource.FALLBACK)"Fallback // " else "")+result.reply.display()
                 }catch(e:CancellationException){throw e}finally{busy=false}

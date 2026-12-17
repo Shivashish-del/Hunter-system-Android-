@@ -82,4 +82,31 @@ class HunterSystemTest {
     }
     @Test fun memoryIsBounded(){assertTrue(GameEngine.memory(GameEngine.today(HunterState(),date),date).length<600)}
     @Test fun reportsUseCodeTotals(){assertTrue(GameEngine.report(HunterState(),date).contains("0 XP"))}
+    @Test fun missedUnopenedDaysReduceDifficulty(){
+        var s=HunterState()
+        repeat(3){i->val day=date.plusDays(i.toLong());s=GameEngine.today(s,day);GameEngine.active(s,day).filter{it.period=="daily"}.forEach{s=GameEngine.finish(s,it.id,day)}}
+        assertEquals(5,GameEngine.difficulty(s,date.plusDays(13)))
+    }
+    @Test fun weeklyReportUsesCompletionDate(){
+        val day=LocalDate.of(2026,12,14)
+        var s=GameEngine.today(HunterState(),day)
+        val weekly=s.days.first().quests.first{it.period=="weekly"}
+        s=GameEngine.finish(s,weekly.id,day.plusDays(6))
+        assertTrue(GameEngine.report(s,day.plusDays(7)).contains("40 XP"))
+    }
+    @Test fun purchaseDeductsCoinsOnce(){
+        var s=GameEngine.today(HunterState(),date)
+        s=GameEngine.finish(s,s.days.first().quests.first{it.period=="weekly"}.id,date)
+        val bought=GameEngine.buy(s,"Blue badge",false)
+        assertEquals(0,GameEngine.balance(bought));assertEquals(bought,GameEngine.buy(bought,"Blue badge",false))
+    }
+    @Test fun duplicateQuestBackupRejected(){
+        val s=GameEngine.today(HunterState(),date)
+        val day=s.days.first();val bad=s.copy(days=listOf(day.copy(quests=listOf(day.quests.first(),day.quests.first()))))
+        try{StateCodec.decode(StateCodec.encode(bad));fail()}catch(_:Exception){}
+    }
+    @Test fun wellbeingOnlyUsesReflection(){
+        val reply=SystemReplyValidator.parse("""{"version":1,"template":"wellbeing_reflection","minutes":5}""",SystemGoal.WELLBEING)
+        assertTrue(reply.display().contains("No exercise prescribed"))
+    }
 }

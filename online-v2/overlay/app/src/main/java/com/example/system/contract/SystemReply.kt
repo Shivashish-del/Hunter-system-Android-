@@ -4,7 +4,7 @@ import com.squareup.moshi.JsonReader
 import okio.Buffer
 
 enum class SystemGoal(val template: String, val label: String) {
-    STUDY("study_review", "Study"), CODING("coding_practice", "Coding"), REST("rest", "Rest")
+    STUDY("study_review", "Study"), CODING("coding_practice", "Coding"), WELLBEING("wellbeing_reflection", "Rest plan"), REST("rest", "Rest")
 }
 
 /** No reward, XP, stats or model-authored exercise instructions cross this boundary. */
@@ -14,6 +14,7 @@ data class SystemReply(val version: Int, val template: String, val minutes: Int)
     fun display(): String = when (template) {
         "study_review" -> "QUEST AVAILABLE // Review your study notes for $minutes minutes. Stop or rest whenever needed."
         "coding_practice" -> "QUEST AVAILABLE // Practice a coding exercise for $minutes minutes. Stop or rest whenever needed."
+        "wellbeing_reflection" -> "QUEST AVAILABLE // Reflect on your energy and plan a comfortable rest break ($minutes min). No exercise prescribed."
         else -> "REST DAY // Rest is allowed. No penalty."
     }
 }
