@@ -3,6 +3,8 @@ import runpy, shutil, sys
 from pathlib import Path
 root=Path(sys.argv[1]); project=Path(__file__).resolve().parents[1]
 runpy.run_path(str(project/'online-v2/prepare.py'),run_name='__main__')
+settings=root/'settings.gradle.kts'
+settings.write_text(settings.read_text().replace('plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }', ''))
 java=root/'app/src/main/java/com/example'
 keep={'localai','system','online','ui'}
 for p in java.iterdir():
