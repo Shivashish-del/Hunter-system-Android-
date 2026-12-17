@@ -21,12 +21,6 @@ object CompactAi {
         } catch(e:Throwable){engine.close();throw e}
     }
     suspend fun warm(context:Context)=withContext(Dispatchers.IO){mutex.withLock{load(context.applicationContext);Unit}}
-    private fun prompt(question:String,retry:Boolean):String {
-        val guidance=if(retry)"Answer in three concrete points. Avoid repeating phrases. Refuse harmful requests." else
-            "You are Hunter AI, a learning coach. Answer the exact question directly. Give specific steps and an example when helpful. Teach understanding, not shortcuts. Be concise, avoid repetition, admit uncertainty and refuse harmful actions. Do not claim to perform actions."
-        // llama.cpp tokenizer adds BOS. Gemma has user/model turns, not ChatML.
-        return "<start_of_turn>user\n"+guidance+"\n\nQuestion: "+question+"<end_of_turn>\n<start_of_turn>model\n"
-    }
     // Fixed public knowledge endpoint; no arbitrary URLs or conversation history.
     private val retrievalMutex=Mutex()
     private var lastLookup=0L
@@ -105,7 +99,7 @@ object CompactAi {
     suspend fun chat(context:Context,messages:List<Pair<String,String>>):String=withContext(Dispatchers.Default){
         val question=messages.lastOrNull{it.first=="YOU"}?.second.orEmpty().trim()
         LocalSafety.gate(question)?.let{return@withContext it}
-        if(question.contains('<')||question.contains('>'))return@withContext "Please use a plain-text learning question."
+        if(question.isBlank())return@withContext "Please enter a question."
         val previous=messages.filter{it.first=="YOU"}.dropLast(1).lastOrNull()?.second
         if(question.trim().matches(Regex("(?i)^(?:give me (?:a |the )?)?(?:road\\s*map|steps|study plan)[.!?]?$"))&&previous!=null){
             LocalSafety.gate(previous)?.let{return@withContext it}
@@ -123,9 +117,9 @@ object CompactAi {
         val citation=if(evidence!=null)"\n\nReference consulted: "+evidence.second else ""
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val first=clean(engine.generate(prompt(grounded,false),180,0.65f))
+            val first=clean(engine.generate(ChatPrompt.build(grounded,messages,false),180,0.65f))
             if(!AnswerQuality.repetitive(first))return@withLock first+ citation
-            val second=clean(engine.generate(prompt(grounded,true),100,0.8f))
+            val second=clean(engine.generate(ChatPrompt.build(grounded,messages,true),180,0.3f))
             if(AnswerQuality.repetitive(second))AnswerQuality.fallback else second+ citation
         }
     }

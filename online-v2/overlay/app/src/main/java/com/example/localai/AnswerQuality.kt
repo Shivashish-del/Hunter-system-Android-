@@ -7,7 +7,7 @@ object AnswerQuality {
     private val common=setOf("the","a","an","to","and","of","in","is","it","for","you","your","can","with","that","on","are","be","as","or","by","this")
     fun repetitive(text:String):Boolean {
         val w=word.findAll(text.lowercase(Locale.ROOT)).map{it.value}.toList()
-        if(w.isEmpty())return true
+        if(w.isEmpty())return !text.any { it.isDigit() }
         if(w.count{it=="useful"}>=3)return true
         if(w.zipWithNext().any{(a,b)->a==b && a !in common})return true
         if(w.size>=10){
