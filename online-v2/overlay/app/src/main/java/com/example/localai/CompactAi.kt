@@ -129,5 +129,15 @@ object CompactAi {
             if(AnswerQuality.repetitive(second))AnswerQuality.fallback else second+ citation
         }
     }
+    /** Offline-only System path: no retrieval, cloud client or model-authored actions. */
+    suspend fun systemGenerate(context:Context,instruction:String):String=withContext(Dispatchers.IO){
+        require(instruction.length<=1400)
+        mutex.withLock {
+            val engine=load(context.applicationContext)
+            val formatted="<start_of_turn>user\n"+instruction+"<end_of_turn>\n<start_of_turn>model\n"
+            engine.generate(formatted,96,0.1f).substringBefore("<end_of_turn>").trim()
+        }
+    }
     suspend fun release()=withContext(Dispatchers.IO){mutex.withLock{native?.close();native=null}}
 }
+
