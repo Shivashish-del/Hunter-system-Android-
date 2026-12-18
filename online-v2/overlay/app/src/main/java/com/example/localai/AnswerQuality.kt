@@ -10,7 +10,7 @@ object AnswerQuality {
         if(w.isEmpty())return !text.any { it.isDigit() }
         if(w.count{it=="useful"}>=3)return true
         if(w.zipWithNext().any{(a,b)->a==b && a !in common})return true
-        if(w.size>=10){
+        if(w.size>=9){
             val content=w.filter{it !in common}
             if(content.size>=6 && content.groupingBy{it}.eachCount().values.any{it>=4&&it*3>=content.size})return true
             val trigrams=w.windowed(3).groupingBy{it}.eachCount()
