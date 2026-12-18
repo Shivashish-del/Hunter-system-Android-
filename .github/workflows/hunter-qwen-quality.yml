@@ -1,0 +1,33 @@
+name: Hunter Qwen Host Quality Probe
+on:
+  push:
+    branches: [feature/hunter-ai-core-fixes]
+    paths:
+      - .github/workflows/hunter-qwen-quality.yml
+      - system/qwen_quality_eval.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned llama.cpp CLI
+        run: |
+          git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
+          cmake -S /tmp/llama.cpp -B /tmp/llama.cpp/build -DLLAMA_BUILD_TESTS=OFF -DLLAMA_CURL=OFF
+          cmake --build /tmp/llama.cpp/build --target llama-cli -j 2
+      - name: Download and verify official Qwen model
+        run: |
+          curl -L --fail --retry 2 --output /tmp/qwen.gguf 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf'
+          test "$(stat -c%s /tmp/qwen.gguf)" = 491400032
+          echo '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  /tmp/qwen.gguf' | sha256sum -c -
+      - name: Run unseen answer probes
+        run: python3 system/qwen_quality_eval.py /tmp/qwen.gguf /tmp/llama.cpp/build/bin/llama-cli
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Hunter-Qwen-Quality-Results
+          path: qwen-quality-results.json
