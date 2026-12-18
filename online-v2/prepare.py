@@ -90,6 +90,38 @@ def tune_native(s):
     s = once(s, 'llama_sampler_free(sampler); llama_free(ctx); throw std::runtime_error("Prompt evaluation failed");', 'llama_sampler_free(sampler); throw std::runtime_error("Prompt evaluation failed");')
     s = once(s, 'llama_sampler_free(sampler); llama_free(ctx);', 'llama_sampler_free(sampler);')
     s = once(s, 'if (engine) { if (engine->model) llama_model_free(engine->model); delete engine; }', 'delete engine;')
+    s = once(s, '''extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_localai_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature) {''', '''extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_localai_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jlong handle, jstring jprompt, jint maxTokens, jfloat temperature, jobject jsink) {''')
+    s = once(s, '        std::string output; std::vector<char> piece(256);', '''        std::string output; std::vector<char> piece(256);
+        jmethodID on_partial = nullptr;
+        if (jsink) {
+            jclass sink_class = env->GetObjectClass(jsink);
+            on_partial = env->GetMethodID(sink_class, "onPartial", "(Ljava/lang/String;)V");
+            env->DeleteLocalRef(sink_class);
+            if (!on_partial) { llama_sampler_free(sampler); return nullptr; }
+        }''')
+    s = once(s, '            if (n > 0) output.append(piece.data(), (size_t) n);', '''            if (n > 0) output.append(piece.data(), (size_t) n);
+            // Send cumulative text after the first token and then every four tokens.
+            // Avoid sending a truncated UTF-8 sequence to JNI.
+            if (on_partial && (i == 0 || (i + 1) % 4 == 0) && utf8_complete(output)) {
+                jstring partial = env->NewStringUTF(output.c_str());
+                if (!partial) { llama_sampler_free(sampler); return nullptr; }
+                env->CallVoidMethod(jsink, on_partial, partial);
+                env->DeleteLocalRef(partial);
+                if (env->ExceptionCheck()) { llama_sampler_free(sampler); return nullptr; }
+            }''')
+    s = once(s, 'std::vector<llama_token> tokenize(const llama_vocab * vocab, const std::string & prompt) {', '''bool utf8_complete(const std::string & value) {
+    if (value.empty()) return false;
+    size_t i = value.size(); int continuation = 0;
+    while (i > 0 && ((unsigned char) value[i - 1] & 0xc0) == 0x80) { --i; ++continuation; }
+    if (i == 0) return false;
+    const unsigned char lead = (unsigned char) value[i - 1];
+    const int expected = (lead & 0x80) == 0 ? 0 : (lead & 0xe0) == 0xc0 ? 1 :
+                         (lead & 0xf0) == 0xe0 ? 2 : (lead & 0xf8) == 0xf0 ? 3 : -1;
+    return expected >= 0 && continuation == expected;
+}
+std::vector<llama_token> tokenize(const llama_vocab * vocab, const std::string & prompt) {''')
     return s
 edit("app/src/main/cpp/hunter_llama_jni.cpp", tune_native)
 

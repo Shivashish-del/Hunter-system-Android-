@@ -119,21 +119,39 @@ fun HunterAiScreen(){
                     if(action.startsWith("Timer started")&&Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }else{
                     messages.add("YOU" to prompt);busy=true
+                    val history=messages.filter{it.first=="YOU"||it.first=="HUNTER AI"}.toList()
+                    val replyIndex=if(systemMode)-1 else messages.size
+                    if(replyIndex>=0)messages.add("HUNTER AI" to "Thinking...")
                     scope.launch{
                         val started=android.os.SystemClock.elapsedRealtime()
+                        val firstText=java.util.concurrent.atomic.AtomicLong(0)
+                        val streaming=java.util.concurrent.atomic.AtomicBoolean(true)
+                        val handler=android.os.Handler(android.os.Looper.getMainLooper())
                         try{
                             if(systemMode){
                                 val result=systemService.suggest(systemGoal,prompt)
                                 val notice=if(result.source==ReplySource.FALLBACK) "Offline fallback suggestion.\n" else ""
                                 messages.add("SYSTEM" to (notice+result.reply.display()))
                             }else{
-                                val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
-                                messages.add("HUNTER AI" to answer)
-                                modelState=GemmaModel.label(context)+" ready • last reply "+((android.os.SystemClock.elapsedRealtime()-started)/1000)+"s"
+                                val answer=CompactAi.chat(context,history){partial->
+                                    if(partial.isNotBlank()){
+                                        firstText.compareAndSet(0,android.os.SystemClock.elapsedRealtime()-started)
+                                        handler.post{if(streaming.get()&&replyIndex<messages.size)messages[replyIndex]="HUNTER AI" to partial}
+                                    }
+                                }
+                                streaming.set(false)
+                                messages[replyIndex]="HUNTER AI" to answer
+                                val total=(android.os.SystemClock.elapsedRealtime()-started)/1000
+                                val first=firstText.get()/1000
+                                modelState=GemmaModel.label(context)+" ready • first text "+first+"s • full "+total+"s"
                             }
-                        }catch(e:CancellationException){throw e}
-                        catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Local inference failed."))}
-                        finally{busy=false}
+                        }catch(e:CancellationException){streaming.set(false);throw e}
+                        catch(e:Throwable){
+                            streaming.set(false)
+                            if(replyIndex>=0&&replyIndex<messages.size)messages[replyIndex]="SYSTEM" to (e.message?:"Local inference failed.")
+                            else messages.add("SYSTEM" to (e.message?:"Local inference failed."))
+                        }
+                        finally{streaming.set(false);busy=false}
                     }
                 }
             }

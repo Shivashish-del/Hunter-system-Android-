@@ -15,7 +15,9 @@ object CompactAi {
         val model=GemmaModel.checkedFile(context)
         val engine=NativeLlama()
         try {
-            engine.load(model.absolutePath,1024,(Runtime.getRuntime().availableProcessors()/2).coerceIn(2,3))
+            // Realme 8 class devices have two performance cores; avoid a third
+            // generation thread competing on a slower core.
+            engine.load(model.absolutePath,1024,2)
             native=engine
             return engine
         } catch(e:Throwable){engine.close();throw e}
@@ -96,7 +98,8 @@ object CompactAi {
         } catch(e:Exception){return null} finally {connection.disconnect()}
     }
     private fun clean(raw:String)=LocalSafety.safeOutput(raw.substringBefore("<end_of_turn>").substringBefore("<start_of_turn>").substringBefore("<|im_end|>").substringBefore("<|im_start|>"))
-    suspend fun chat(context:Context,messages:List<Pair<String,String>>):String=withContext(Dispatchers.Default){
+    suspend fun chat(context:Context,messages:List<Pair<String,String>>,
+                     onPartial:((String)->Unit)?=null):String=withContext(Dispatchers.Default){
         val question=messages.lastOrNull{it.first=="YOU"}?.second.orEmpty().trim()
         LocalSafety.gate(question)?.let{return@withContext it}
         if(question.isBlank())return@withContext "Please enter a question."
@@ -118,10 +121,10 @@ object CompactAi {
         val citation=if(evidence!=null)"\n\nReference consulted: "+evidence.second else ""
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val first=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),112,0.65f))
-            if(!AnswerQuality.repetitive(first))return@withLock first+ citation
-            val second=clean(engine.generate(ChatPrompt.build(grounded,messages,true,GemmaModel.template(context)),96,0.3f))
-            if(AnswerQuality.repetitive(second))AnswerQuality.fallback else second+ citation
+            val answer=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),80,0.35f){ partial ->
+                if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
+            })
+            if(AnswerQuality.repetitive(answer))AnswerQuality.fallback else answer+ citation
         }
     }
     /** Offline-only System path: no retrieval, cloud client or model-authored actions. */
