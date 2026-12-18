@@ -108,6 +108,7 @@ object CompactAi {
             LocalSafety.gate(previous)?.let{return@withContext it}
         }
         AutomaticRoadmaps.answer(question,previous)?.let{return@withContext it}
+        QuickMath.answer(question)?.let{return@withContext it}
         OfflineFacts.answer(question,previous)?.let{return@withContext it}
         if(!GemmaModel.installed(context))return@withContext "Learning roadmaps and timers are ready. Install the local model for general AI questions."
         if(question.length>600)return@withContext "Please ask a shorter question, up to 600 characters."
@@ -121,7 +122,7 @@ object CompactAi {
         val citation=if(evidence!=null)"\n\nReference consulted: "+evidence.second else ""
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val answer=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),80,0.35f){ partial ->
+            val answer=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),80,0.05f){ partial ->
                 if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
             })
             if(AnswerQuality.repetitive(answer))AnswerQuality.fallback else answer+ citation

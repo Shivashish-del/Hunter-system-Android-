@@ -29,4 +29,8 @@ class OfflineFactsTest {
         assertNull(OfflineFacts.answer("Why does a rainbow form?"))
         assertNull(OfflineFacts.answer("How can I study chemistry?"))
     }
+    @Test fun explainsSeasonsAndConduction() {
+        assertTrue(OfflineFacts.answer("Why do we have seasons? Is Earth closer to the Sun in summer?")!!.contains("tilted axis"))
+        assertTrue(OfflineFacts.answer("Why does a metal spoon feel colder than a wooden spoon?")!!.contains("conducts heat"))
+    }
 }

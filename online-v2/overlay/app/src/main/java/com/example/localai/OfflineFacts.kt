@@ -8,6 +8,10 @@ import java.util.Locale
 object OfflineFacts {
     fun answer(question: String, previous: String? = null): String? {
         val q = question.lowercase(Locale.ROOT)
+        if (q.contains("season") && q.contains("earth") && (q.contains("why") || q.contains("sun")))
+            return "Earth's seasons come mainly from its tilted axis: each hemisphere gets more direct sunlight and longer days during its summer. Earth is not generally closer to the Sun during summer; the hemispheres have opposite seasons."
+        if (q.contains("metal") && q.contains("spoon") && q.contains("wood") && q.contains("cold"))
+            return "At the same room temperature, metal feels colder because it conducts heat away from your hand faster than wood does. The spoon is not actually at a lower temperature."
         val context = (q + " " + previous.orEmpty().lowercase(Locale.ROOT))
         if (!context.contains("moon") && !context.contains("lunar")) return null
         val phases = q.contains("phase")

@@ -38,7 +38,7 @@ jobs:
           gradle-version: '9.3.1'
       - name: Test local AI contracts and prompts
         working-directory: android-project
-        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.HunterSystemTest --tests com.example.HunterAiCoreTest --tests com.example.OfflineFactsTest
+        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.HunterSystemTest --tests com.example.HunterAiCoreTest --tests com.example.OfflineFactsTest --tests com.example.QuickMathTest
       - name: Build candidate APK
         working-directory: android-project
         run: gradle --no-daemon assembleDebug

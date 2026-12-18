@@ -30,7 +30,7 @@ jobs:
           gradle-version: '9.3.1'
       - name: Validate contracts and deterministic game rules
         working-directory: android-project
-        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.HunterSystemTest --tests com.example.HunterAiCoreTest --tests com.example.OfflineFactsTest
+        run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.HunterSystemTest --tests com.example.HunterAiCoreTest --tests com.example.OfflineFactsTest --tests com.example.QuickMathTest
       - name: Bundle the existing checksum-pinned open-weight model
         run: python3 system/bundle_model.py android-project
       - name: Build offline APK

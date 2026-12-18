@@ -102,7 +102,7 @@ dependencies {
 # Exclude legacy DB-dependent tests; run the independent System contract/game suite.
 tests=root/'app/src/test'
 for p in tests.rglob('*.kt'):
-    if p.name not in {'HunterSystemTest.kt', 'HunterAiCoreTest.kt', 'OfflineFactsTest.kt'}:p.unlink()
+    if p.name not in {'HunterSystemTest.kt', 'HunterAiCoreTest.kt', 'OfflineFactsTest.kt', 'QuickMathTest.kt'}:p.unlink()
 for p in java.rglob('*.kt'):
     assert 'androidx.room' not in p.read_text(),p
 print('Database-free, cloud-free offline edition prepared')
