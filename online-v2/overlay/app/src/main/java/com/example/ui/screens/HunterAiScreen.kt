@@ -1,6 +1,7 @@
 package com.example.ui.screens
 import android.Manifest
 import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -36,7 +37,7 @@ fun HunterAiScreen(){
     val messages=remember{mutableStateListOf<Pair<String,String>>()}
     var input by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
-    var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing Gemma..." else if(GemmaModel.bundled(context))"Preparing Hunter AI..." else "Roadmaps ready. Install Gemma for chat.")}
+    var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing local model..." else if(GemmaModel.bundled(context))"Preparing Hunter AI..." else "Roadmaps ready. Install a model for chat.")}
     var downloading by remember{mutableStateOf(false)}
     var progress by remember{mutableStateOf(0)}
     var acceptTerms by remember{mutableStateOf(false)}
@@ -53,6 +54,10 @@ fun HunterAiScreen(){
     }
     val systemService=remember(context){SystemService(CompactSystemModel(context))}
     var systemMode by remember{mutableStateOf(false)}
+    val aiPrefs=remember(context){context.getSharedPreferences("hunter_ai",Context.MODE_PRIVATE)}
+    var onlineResearch by remember{mutableStateOf(aiPrefs.getBoolean("online_research",true))}
+    var wifiOnly by remember{mutableStateOf(aiPrefs.getBoolean("wifi_only",false))}
+    var fastReplies by remember{mutableStateOf(aiPrefs.getBoolean("fast_replies",true))}
     var systemGoal by remember{mutableStateOf(SystemGoal.STUDY)}
     DisposableEffect(Unit){onDispose{CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}}
     val scroll=rememberScrollState()
@@ -76,6 +81,19 @@ fun HunterAiScreen(){
             Text("System quests")
             Switch(checked=systemMode,onCheckedChange={systemMode=it},enabled=!busy)
         }
+        if(!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Public web lookup")
+            Switch(checked=onlineResearch,onCheckedChange={onlineResearch=it;aiPrefs.edit().putBoolean("online_research",it).apply()},enabled=!busy)
+        }
+        if(onlineResearch&&!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Wi-Fi only")
+            Switch(checked=wifiOnly,onCheckedChange={wifiOnly=it;aiPrefs.edit().putBoolean("wifi_only",it).apply()},enabled=!busy)
+        }
+        if(onlineResearch&&!systemMode) Text("Sends this question to Wikipedia or Crossref. Replies show the source excerpt; local chat still works offline.",style=MaterialTheme.typography.bodySmall)
+        if(!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Fast replies")
+            Switch(checked=fastReplies,onCheckedChange={fastReplies=it;aiPrefs.edit().putBoolean("fast_replies",it).apply()},enabled=!busy)
+        }
         if(systemMode){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 SystemGoal.values().forEach{goal->FilterChip(selected=systemGoal==goal,onClick={systemGoal=goal},label={Text(goal.label)},enabled=!busy)}
@@ -83,16 +101,15 @@ fun HunterAiScreen(){
             Text("Offline suggestions. Progress and rewards are not recorded in this preview.",style=MaterialTheme.typography.bodySmall)
         }
         Text(modelState,style=MaterialTheme.typography.bodySmall)
-        if(GemmaModel.bundled(context)) Text("Gemma is provided under the Gemma Terms of Use: ai.google.dev/gemma/terms",style=MaterialTheme.typography.bodySmall)
+        if(GemmaModel.bundled(context)) Text(GemmaModel.label(context)+" • "+context.getString(com.example.R.string.hunter_model_license_name),style=MaterialTheme.typography.bodySmall)
         if(!GemmaModel.installed(context) || downloading){
             if(downloading) Text("Installing model: "+progress+"%")
             else if(GemmaModel.bundled(context)) Button(onClick={retry++},enabled=!busy){Text("Retry AI initialization")}
-            else Button(onClick={acceptTerms=true},enabled=!busy){Text((if(GemmaModel.importOnly(context))"Import Hunter model (" else "Install Gemma (")+GemmaModel.sizeLabel(context)+")")}
+            else Button(onClick={acceptTerms=true},enabled=!busy){Text((if(GemmaModel.importOnly(context))"Import local model (" else "Install local model (")+GemmaModel.sizeLabel(context)+")")}
         }
-        if(acceptTerms) AlertDialog(onDismissRequest={acceptTerms=false},title={Text("Gemma model setup")},text={Column{
-            Text((if(GemmaModel.importOnly(context))"Select the matching extracted GGUF from the model artifact. Import and chat work offline. " else "One-time internet download. Chat then runs locally. ")+"Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms. By installing, you agree to those terms, including the prohibited-use restrictions.")
-            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/terms")))}){Text("Read Gemma Terms")}
-            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/prohibited_use_policy")))}){Text("Read prohibited-use policy")}
+        if(acceptTerms) AlertDialog(onDismissRequest={acceptTerms=false},title={Text("Local model setup")},text={Column{
+            Text((if(GemmaModel.importOnly(context))"Select the matching extracted GGUF from the model artifact. Import and chat work offline. " else "One-time internet download. Chat then runs locally. ")+GemmaModel.label(context)+" is provided under "+context.getString(com.example.R.string.hunter_model_license_name)+".")
+            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(context.getString(com.example.R.string.hunter_model_license_url))))}){Text("Read model license")}
         }},confirmButton={TextButton(onClick={acceptTerms=false;if(GemmaModel.importOnly(context)){pickModel.launch(arrayOf("*/*"))}else{downloading=true;progress=0;scope.launch{
             try{GemmaModel.download(context){n->progress=n};CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}
             catch(e:CancellationException){throw e}catch(e:Throwable){modelState=e.message?:"Installation failed"}finally{downloading=false}
@@ -120,19 +137,40 @@ fun HunterAiScreen(){
                     if(action.startsWith("Timer started")&&Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }else{
                     messages.add("YOU" to prompt);busy=true
+                    val history=messages.filter{it.first=="YOU"||it.first=="HUNTER AI"}.toList()
+                    val replyIndex=if(systemMode)-1 else messages.size
+                    if(replyIndex>=0)messages.add("HUNTER AI" to "Thinking...")
                     scope.launch{
+                        val started=android.os.SystemClock.elapsedRealtime()
+                        val firstText=java.util.concurrent.atomic.AtomicLong(0)
+                        val streaming=java.util.concurrent.atomic.AtomicBoolean(true)
+                        val handler=android.os.Handler(android.os.Looper.getMainLooper())
                         try{
                             if(systemMode){
                                 val result=systemService.suggest(systemGoal,prompt)
                                 val notice=if(result.source==ReplySource.FALLBACK) "Offline fallback suggestion.\n" else ""
                                 messages.add("SYSTEM" to (notice+result.reply.display()))
                             }else{
-                                val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
-                                messages.add("HUNTER AI" to answer)
+                                val answer=CompactAi.chat(context,history,onlineResearch,wifiOnly,fastReplies){partial->
+                                    if(partial.isNotBlank()){
+                                        firstText.compareAndSet(0,android.os.SystemClock.elapsedRealtime()-started)
+                                        handler.post{if(streaming.get()&&replyIndex<messages.size)messages[replyIndex]="HUNTER AI" to partial}
+                                    }
+                                }
+                                streaming.set(false)
+                                messages[replyIndex]="HUNTER AI" to answer
+                                val total=(android.os.SystemClock.elapsedRealtime()-started)/1000
+                                val first=firstText.get()/1000
+                                modelState=if(firstText.get()>0)GemmaModel.label(context)+" ready • first text "+first+"s • full "+total+"s"
+                                           else "Hunter AI • reply "+total+"s"
                             }
-                        }catch(e:CancellationException){throw e}
-                        catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Local inference failed."))}
-                        finally{busy=false}
+                        }catch(e:CancellationException){streaming.set(false);throw e}
+                        catch(e:Throwable){
+                            streaming.set(false)
+                            if(replyIndex>=0&&replyIndex<messages.size)messages[replyIndex]="SYSTEM" to (e.message?:"Local inference failed.")
+                            else messages.add("SYSTEM" to (e.message?:"Local inference failed."))
+                        }
+                        finally{streaming.set(false);busy=false}
                     }
                 }
             }

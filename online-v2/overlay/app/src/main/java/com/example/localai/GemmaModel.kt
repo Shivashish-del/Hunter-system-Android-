@@ -22,6 +22,7 @@ object GemmaModel {
     fun file(c:Context)=File(modelDir(c),expectedHash(c)+".gguf")
     fun installed(c:Context)=runCatching{file(c).let{it.isFile&&it.length()==expectedBytes(c)}}.getOrDefault(false)
     fun label(c:Context)=c.getString(R.string.hunter_gemma_label)
+    fun template(c:Context)=c.getString(R.string.hunter_model_template)
     fun sizeLabel(c:Context)=String.format(Locale.US,"%.0f MB",expectedBytes(c)/1000000.0)
     private fun hash(f:File):String{
         val digest=MessageDigest.getInstance("SHA-256")

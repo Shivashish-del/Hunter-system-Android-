@@ -21,7 +21,6 @@ s=p.read_text().replace('import com.example.online.GoalAds\n','')
 s='\n'.join(line for line in s.splitlines() if 'GoalAds.privacyOptions' not in line)+'\n'
 p.write_text(s)
 p=java/'localai/CompactAi.kt';s=p.read_text()
-s=s.replace('val evidence=if(research)lookup(topic) else null','if(research)return@withContext "This edition is offline. Use a browser separately for current research."\n        val evidence:Pair<String,String>?=null')
 p.write_text(s)
 (java/'MainActivity.kt').write_text('''package com.example
 import android.os.Bundle
@@ -51,6 +50,8 @@ class MainActivity:ComponentActivity(){
 }
 ''')
 (root/'app/src/main/AndroidManifest.xml').write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -102,7 +103,7 @@ dependencies {
 # Exclude legacy DB-dependent tests; run the independent System contract/game suite.
 tests=root/'app/src/test'
 for p in tests.rglob('*.kt'):
-    if p.name!='HunterSystemTest.kt':p.unlink()
+    if p.name not in {'HunterSystemTest.kt', 'HunterAiCoreTest.kt', 'OfflineFactsTest.kt', 'QuickMathTest.kt'}:p.unlink()
 for p in java.rglob('*.kt'):
     assert 'androidx.room' not in p.read_text(),p
 print('Database-free, cloud-free offline edition prepared')
