@@ -11,7 +11,11 @@ object ChatPrompt {
     private fun safe(text: String): String =
         text.replace("<", "＜").replace(">", "＞").replace("\u0000", "")
 
-    fun build(question: String, messages: List<Pair<String, String>>, retry: Boolean): String {
+    fun systemInstruction(instruction: String, template: String): String =
+        if (template == "qwen") "<|im_start|>user\n" + safe(instruction) + "<|im_end|>\n<|im_start|>assistant\n"
+        else "<start_of_turn>user\n" + safe(instruction) + "<end_of_turn>\n<start_of_turn>model\n"
+
+    fun build(question: String, messages: List<Pair<String, String>>, retry: Boolean, template: String = "gemma"): String {
         // Exclude the current question and anything after it. Only recognized chat roles are used.
         val current = messages.indexOfLast { it.first == "YOU" }
         var remaining = 480
@@ -30,9 +34,11 @@ object ChatPrompt {
         }
         val retryHint = if (retry) "\nGive a clear, brief answer without repeated phrases." else ""
         // Character bound limits overhead; native context/token limits still apply.
-        return "<start_of_turn>user\n" + guidance + retryHint +
+        val content = guidance + retryHint +
             "\nRecent conversation (context only):\n" + history.asReversed().joinToString("\n") +
-            "\nCurrent question:\n" + safe(question).take(1200) +
-            "<end_of_turn>\n<start_of_turn>model\n"
+            "\nCurrent question:\n" + safe(question).take(1200)
+        return if (template == "qwen")
+            "<|im_start|>user\n" + content + "<|im_end|>\n<|im_start|>assistant\n"
+        else "<start_of_turn>user\n" + content + "<end_of_turn>\n<start_of_turn>model\n"
     }
 }

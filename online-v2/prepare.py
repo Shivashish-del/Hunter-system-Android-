@@ -63,20 +63,24 @@ edit("app/src/main/cpp/hunter_llama_jni.cpp", tune_native)
 base_url = "https://huggingface.co/ggml-org/gemma-3-270m-it-qat-GGUF/resolve/6ce4ddddcdf37dbc7643261681a33fa29efff3b4/gemma-3-270m-it-qat-Q4_0.gguf"
 base_sha = "3626e245220ca4a1c5911eb4010b3ecb7bdbf5bc53c79403c21355354d1e2dc6"
 custom = [os.getenv(k,"").strip() for k in ("HUNTER_MODEL_URL","HUNTER_MODEL_SHA256","HUNTER_MODEL_BYTES")]
+template = os.getenv("HUNTER_MODEL_TEMPLATE", "gemma").strip().lower()
+assert template in {"gemma", "qwen"}
 if os.getenv("HUNTER_IMPORT_ONLY") == "true":
     url, sha, size = custom
     assert not url and re.fullmatch(r"[0-9a-f]{64}",sha)
-    assert 10000000 <= int(size) <= 250000000
-    label = "Hunter Intelligence 1.0 compact fine-tune preview"
+    assert 10000000 <= int(size) <= 1200000000
+    label = os.getenv("HUNTER_MODEL_LABEL", "Hunter local model preview")
 elif any(custom):
     assert all(custom), "Set all three trained-model variables together"
     url, sha, size = custom
     assert url.startswith("https://") and re.fullmatch(r"[0-9a-f]{64}",sha)
     assert 100000000 <= int(size) <= 1500000000
-    label = "Hunter fine-tune candidate"
+    label = os.getenv("HUNTER_MODEL_LABEL", "Hunter model candidate")
 else:
     url, sha, size, label = base_url, base_sha, "241410624", "Gemma 3 270M base preview"
-(root/"app/src/main/res/values/hunter_gemma.xml").write_text('<resources>\n'+''.join('<string name="'+k+'" translatable="false">'+escape(v)+'</string>\n' for k,v in {"hunter_gemma_url":url,"hunter_gemma_sha256":sha,"hunter_gemma_bytes":size,"hunter_gemma_label":label}.items())+'</resources>\n',encoding="utf-8")
+license_name = "Apache 2.0" if template == "qwen" else "Gemma Terms of Use"
+license_url = "https://www.apache.org/licenses/LICENSE-2.0" if template == "qwen" else "https://ai.google.dev/gemma/terms"
+(root/"app/src/main/res/values/hunter_gemma.xml").write_text('<resources>\n'+''.join('<string name="'+k+'" translatable="false">'+escape(v)+'</string>\n' for k,v in {"hunter_gemma_url":url,"hunter_gemma_sha256":sha,"hunter_gemma_bytes":size,"hunter_gemma_label":label,"hunter_model_template":template,"hunter_model_license_name":license_name,"hunter_model_license_url":license_url}.items())+'</resources>\n',encoding="utf-8")
 assets=root/"app/src/main/assets"
 assets.mkdir(parents=True,exist_ok=True)
-(assets/"Gemma-NOTICE.txt").write_text("Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms\n",encoding="utf-8")
+(assets/"Model-NOTICE.txt").write_text(label+" is provided under "+license_name+"; see "+license_url+"\n",encoding="utf-8")

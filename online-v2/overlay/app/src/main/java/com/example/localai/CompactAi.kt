@@ -95,7 +95,7 @@ object CompactAi {
             return if(links.isEmpty())null else Pair(excerpts.joinToString("\n"),links.joinToString("\n"))
         } catch(e:Exception){return null} finally {connection.disconnect()}
     }
-    private fun clean(raw:String)=LocalSafety.safeOutput(raw.substringBefore("<end_of_turn>").substringBefore("<start_of_turn>"))
+    private fun clean(raw:String)=LocalSafety.safeOutput(raw.substringBefore("<end_of_turn>").substringBefore("<start_of_turn>").substringBefore("<|im_end|>").substringBefore("<|im_start|>"))
     suspend fun chat(context:Context,messages:List<Pair<String,String>>):String=withContext(Dispatchers.Default){
         val question=messages.lastOrNull{it.first=="YOU"}?.second.orEmpty().trim()
         LocalSafety.gate(question)?.let{return@withContext it}
@@ -106,7 +106,7 @@ object CompactAi {
         }
         AutomaticRoadmaps.answer(question,previous)?.let{return@withContext it}
         OfflineFacts.answer(question,previous)?.let{return@withContext it}
-        if(!GemmaModel.installed(context))return@withContext "Learning roadmaps and timers are ready. Install the Gemma model for general AI questions."
+        if(!GemmaModel.installed(context))return@withContext "Learning roadmaps and timers are ready. Install the local model for general AI questions."
         if(question.length>600)return@withContext "Please ask a shorter question, up to 600 characters."
         // Explicit research prefix avoids silently sending private chat to a third party.
         val research=question.startsWith("research:",ignoreCase=true)
@@ -118,9 +118,9 @@ object CompactAi {
         val citation=if(evidence!=null)"\n\nReference consulted: "+evidence.second else ""
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val first=clean(engine.generate(ChatPrompt.build(grounded,messages,false),180,0.65f))
+            val first=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),180,0.65f))
             if(!AnswerQuality.repetitive(first))return@withLock first+ citation
-            val second=clean(engine.generate(ChatPrompt.build(grounded,messages,true),180,0.3f))
+            val second=clean(engine.generate(ChatPrompt.build(grounded,messages,true,GemmaModel.template(context)),180,0.3f))
             if(AnswerQuality.repetitive(second))AnswerQuality.fallback else second+ citation
         }
     }
@@ -129,8 +129,8 @@ object CompactAi {
         require(instruction.length<=1400)
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val formatted="<start_of_turn>user\n"+instruction+"<end_of_turn>\n<start_of_turn>model\n"
-            engine.generate(formatted,96,0.1f).substringBefore("<end_of_turn>").trim()
+            val formatted=ChatPrompt.systemInstruction(instruction,GemmaModel.template(context))
+            clean(engine.generate(formatted,96,0.1f))
         }
     }
     suspend fun release()=withContext(Dispatchers.IO){mutex.withLock{native?.close();native=null}}
