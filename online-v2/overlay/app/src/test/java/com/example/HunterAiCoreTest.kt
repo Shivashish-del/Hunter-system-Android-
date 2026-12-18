@@ -57,4 +57,8 @@ class HunterAiCoreTest {
         assertEquals(3, Regex("<\\|im_start\\|>").findAll(prompt).count())
         assertTrue(prompt.contains("2 ＜ 3"))
     }
+    @Test fun fastModeRequestsShortAnswer() {
+        val prompt=ChatPrompt.build("Explain mitosis",listOf("YOU" to "Explain mitosis"),false,"qwen",true)
+        assertTrue(prompt.contains("at most two short sentences"))
+    }
 }

@@ -55,8 +55,9 @@ fun HunterAiScreen(){
     val systemService=remember(context){SystemService(CompactSystemModel(context))}
     var systemMode by remember{mutableStateOf(false)}
     val aiPrefs=remember(context){context.getSharedPreferences("hunter_ai",Context.MODE_PRIVATE)}
-    var onlineResearch by remember{mutableStateOf(aiPrefs.getBoolean("online_research",false))}
+    var onlineResearch by remember{mutableStateOf(aiPrefs.getBoolean("online_research",true))}
     var wifiOnly by remember{mutableStateOf(aiPrefs.getBoolean("wifi_only",false))}
+    var fastReplies by remember{mutableStateOf(aiPrefs.getBoolean("fast_replies",true))}
     var systemGoal by remember{mutableStateOf(SystemGoal.STUDY)}
     DisposableEffect(Unit){onDispose{CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}}
     val scroll=rememberScrollState()
@@ -89,6 +90,10 @@ fun HunterAiScreen(){
             Switch(checked=wifiOnly,onCheckedChange={wifiOnly=it;aiPrefs.edit().putBoolean("wifi_only",it).apply()},enabled=!busy)
         }
         if(onlineResearch&&!systemMode) Text("Sends this question to Wikipedia or Crossref. Replies show the source excerpt; local chat still works offline.",style=MaterialTheme.typography.bodySmall)
+        if(!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Fast replies")
+            Switch(checked=fastReplies,onCheckedChange={fastReplies=it;aiPrefs.edit().putBoolean("fast_replies",it).apply()},enabled=!busy)
+        }
         if(systemMode){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 SystemGoal.values().forEach{goal->FilterChip(selected=systemGoal==goal,onClick={systemGoal=goal},label={Text(goal.label)},enabled=!busy)}
@@ -146,7 +151,7 @@ fun HunterAiScreen(){
                                 val notice=if(result.source==ReplySource.FALLBACK) "Offline fallback suggestion.\n" else ""
                                 messages.add("SYSTEM" to (notice+result.reply.display()))
                             }else{
-                                val answer=CompactAi.chat(context,history,onlineResearch,wifiOnly){partial->
+                                val answer=CompactAi.chat(context,history,onlineResearch,wifiOnly,fastReplies){partial->
                                     if(partial.isNotBlank()){
                                         firstText.compareAndSet(0,android.os.SystemClock.elapsedRealtime()-started)
                                         handler.post{if(streaming.get()&&replyIndex<messages.size)messages[replyIndex]="HUNTER AI" to partial}

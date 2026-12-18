@@ -12,7 +12,7 @@ object ChatPrompt {
         if (template == "qwen") "<|im_start|>user\n" + safe(instruction) + "<|im_end|>\n<|im_start|>assistant\n"
         else "<start_of_turn>user\n" + safe(instruction) + "<end_of_turn>\n<start_of_turn>model\n"
 
-    fun build(question: String, messages: List<Pair<String, String>>, retry: Boolean, template: String = "gemma"): String {
+    fun build(question: String, messages: List<Pair<String, String>>, retry: Boolean, template: String = "gemma", fast: Boolean = false): String {
         // Exclude the current question and anything after it. Only recognized chat roles are used.
         val current = messages.indexOfLast { it.first == "YOU" }
         var remaining = 480
@@ -30,13 +30,14 @@ object ChatPrompt {
             }
         }
         val retryHint = if (retry) "\nGive a clear, brief answer without repeated phrases." else ""
+        val lengthHint = if (fast) " Answer in at most two short sentences." else ""
         // Character bound limits overhead; native context/token limits still apply.
         val content = "Recent conversation (context only):\n" + history.asReversed().joinToString("\n") +
             "\nCurrent question:\n" + safe(question).take(1200)
         return if (template == "qwen")
-            "<|im_start|>system\n" + guidance + retryHint + "<|im_end|>\n" +
+            "<|im_start|>system\n" + guidance + retryHint + lengthHint + "<|im_end|>\n" +
                 "<|im_start|>user\n" + content + "<|im_end|>\n<|im_start|>assistant\n"
-        else "<start_of_turn>user\n" + guidance + retryHint + "\n" + content +
+        else "<start_of_turn>user\n" + guidance + retryHint + lengthHint + "\n" + content +
             "<end_of_turn>\n<start_of_turn>model\n"
     }
 }

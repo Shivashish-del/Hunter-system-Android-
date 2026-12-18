@@ -111,7 +111,7 @@ object CompactAi {
         } catch(e:Exception){return null} finally {connection.disconnect()}
     }
     private fun clean(raw:String)=LocalSafety.safeOutput(raw.substringBefore("<end_of_turn>").substringBefore("<start_of_turn>").substringBefore("<|im_end|>").substringBefore("<|im_start|>"))
-    suspend fun chat(context:Context,messages:List<Pair<String,String>>,useInternet:Boolean=false,wifiOnly:Boolean=false,
+    suspend fun chat(context:Context,messages:List<Pair<String,String>>,useInternet:Boolean=false,wifiOnly:Boolean=false,fast:Boolean=true,
                      onPartial:((String)->Unit)?=null):String=withContext(Dispatchers.Default){
         val question=messages.lastOrNull{it.first=="YOU"}?.second.orEmpty().trim()
         LocalSafety.gate(question)?.let{return@withContext it}
@@ -128,13 +128,15 @@ object CompactAi {
         val research=question.startsWith("research:",ignoreCase=true)
         val topic=if(research)question.substringAfter(":").trim() else question
         LocalSafety.gate(topic)?.let{return@withContext it}
-        val evidence=if((research||useInternet)&&connected(context,wifiOnly))lookup(topic) else null
+        val privateLooking=Regex("(?i)\\b(i|my|me|mine|our|we)\\b").containsMatchIn(topic)
+        val evidence=if((research||useInternet&&!privateLooking)&&connected(context,wifiOnly))lookup(topic) else null
         if(research && evidence==null)return@withContext "Online research unavailable. Try again with a short, non-private topic."
         if(evidence!=null)return@withContext "Public source excerpt (check the source for context):\n"+evidence.first+"\n\nSource: "+evidence.second
         if(!GemmaModel.installed(context))return@withContext "Learning roadmaps and timers are ready. Install the local model for general AI questions."
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val answer=clean(engine.generate(ChatPrompt.build(topic,messages,false,GemmaModel.template(context)),80,0.05f){ partial ->
+            val outputLimit=if(fast)64 else 112
+            val answer=clean(engine.generate(ChatPrompt.build(topic,messages,false,GemmaModel.template(context),fast),outputLimit,0.05f){ partial ->
                 if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
             })
             if(AnswerQuality.repetitive(answer))AnswerQuality.fallback else answer
