@@ -105,6 +105,7 @@ object CompactAi {
             LocalSafety.gate(previous)?.let{return@withContext it}
         }
         AutomaticRoadmaps.answer(question,previous)?.let{return@withContext it}
+        OfflineFacts.answer(question,previous)?.let{return@withContext it}
         if(!GemmaModel.installed(context))return@withContext "Learning roadmaps and timers are ready. Install the Gemma model for general AI questions."
         if(question.length>600)return@withContext "Please ask a shorter question, up to 600 characters."
         // Explicit research prefix avoids silently sending private chat to a third party.
