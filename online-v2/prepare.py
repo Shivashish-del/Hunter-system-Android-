@@ -55,6 +55,41 @@ def tune_native(s):
     s = once(s, '        llama_sampler_chain_add(sampler, llama_sampler_init_temp', '        llama_sampler_chain_add(sampler, llama_sampler_init_top_k(50));\n        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.18f, 0.12f, 0.0f));\n        llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));\n        llama_sampler_chain_add(sampler, llama_sampler_init_temp')
     # The pinned llama_sampler_sample already accepts each selected token.
     s = once(s, '            llama_sampler_accept(sampler, token);\n', '')
+    s = once(s, 'struct Engine { llama_model * model = nullptr; int context_tokens = 512; int threads = 2; };',
+        'struct Engine { llama_model * model = nullptr; llama_context * ctx = nullptr; int context_tokens = 512; int threads = 2; ~Engine() { if (ctx) llama_free(ctx); if (model) llama_model_free(model); } };')
+    s = once(s, '''        llama_model * model = llama_model_load_from_file(path.c_str(), params);
+        if (!model) throw std::runtime_error("llama.cpp could not load this GGUF model");
+        auto * engine = new Engine();
+        engine->model = model;
+        engine->context_tokens = std::max(128, std::min(2048, (int) contextTokens));
+        engine->threads = std::max(1, std::min(4, (int) threads));
+        set_error("");
+        return reinterpret_cast<jlong>(engine);''', '''        auto engine = std::make_unique<Engine>();
+        engine->model = llama_model_load_from_file(path.c_str(), params);
+        if (!engine->model) throw std::runtime_error("llama.cpp could not load this GGUF model");
+        engine->context_tokens = std::max(128, std::min(2048, (int) contextTokens));
+        engine->threads = std::max(1, std::min(4, (int) threads));
+        llama_context_params cp = llama_context_default_params();
+        cp.n_ctx = (uint32_t) engine->context_tokens;
+        cp.n_batch = (uint32_t) engine->context_tokens;
+        cp.n_ubatch = (uint32_t) std::min(256, engine->context_tokens);
+        cp.n_threads = engine->threads; cp.n_threads_batch = engine->threads;
+        engine->ctx = llama_init_from_model(engine->model, cp);
+        if (!engine->ctx) throw std::runtime_error("Could not allocate inference context; reduce context size");
+        set_error("");
+        return reinterpret_cast<jlong>(engine.release());''')
+    s = once(s, '''        llama_context_params cp = llama_context_default_params();
+        cp.n_ctx = (uint32_t) engine->context_tokens;
+        cp.n_batch = (uint32_t) engine->context_tokens;
+        cp.n_ubatch = (uint32_t) std::min(256, engine->context_tokens);
+        cp.n_threads = engine->threads; cp.n_threads_batch = engine->threads;
+        llama_context * ctx = llama_init_from_model(engine->model, cp);
+        if (!ctx) throw std::runtime_error("Could not allocate inference context; reduce context size");
+''', '        llama_memory_clear(llama_get_memory(engine->ctx), false);\n')
+    s = s.replace('llama_decode(ctx,', 'llama_decode(engine->ctx,').replace('llama_sampler_sample(sampler, ctx,', 'llama_sampler_sample(sampler, engine->ctx,')
+    s = once(s, 'llama_sampler_free(sampler); llama_free(ctx); throw std::runtime_error("Prompt evaluation failed");', 'llama_sampler_free(sampler); throw std::runtime_error("Prompt evaluation failed");')
+    s = once(s, 'llama_sampler_free(sampler); llama_free(ctx);', 'llama_sampler_free(sampler);')
+    s = once(s, 'if (engine) { if (engine->model) llama_model_free(engine->model); delete engine; }', 'delete engine;')
     return s
 edit("app/src/main/cpp/hunter_llama_jni.cpp", tune_native)
 

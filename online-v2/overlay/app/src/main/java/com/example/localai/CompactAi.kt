@@ -118,9 +118,9 @@ object CompactAi {
         val citation=if(evidence!=null)"\n\nReference consulted: "+evidence.second else ""
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val first=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),180,0.65f))
+            val first=clean(engine.generate(ChatPrompt.build(grounded,messages,false,GemmaModel.template(context)),112,0.65f))
             if(!AnswerQuality.repetitive(first))return@withLock first+ citation
-            val second=clean(engine.generate(ChatPrompt.build(grounded,messages,true,GemmaModel.template(context)),180,0.3f))
+            val second=clean(engine.generate(ChatPrompt.build(grounded,messages,true,GemmaModel.template(context)),96,0.3f))
             if(AnswerQuality.repetitive(second))AnswerQuality.fallback else second+ citation
         }
     }

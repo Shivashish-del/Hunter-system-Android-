@@ -120,6 +120,7 @@ fun HunterAiScreen(){
                 }else{
                     messages.add("YOU" to prompt);busy=true
                     scope.launch{
+                        val started=android.os.SystemClock.elapsedRealtime()
                         try{
                             if(systemMode){
                                 val result=systemService.suggest(systemGoal,prompt)
@@ -128,6 +129,7 @@ fun HunterAiScreen(){
                             }else{
                                 val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
                                 messages.add("HUNTER AI" to answer)
+                                modelState=GemmaModel.label(context)+" ready • last reply "+((android.os.SystemClock.elapsedRealtime()-started)/1000)+"s"
                             }
                         }catch(e:CancellationException){throw e}
                         catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Local inference failed."))}
