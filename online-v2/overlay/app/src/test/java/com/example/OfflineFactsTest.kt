@@ -22,6 +22,7 @@ class OfflineFactsTest {
         val answer = OfflineFacts.answer("Summarize the difference between Moon phases and eclipses in two sentences.")!!
         assertTrue(answer.contains("Moon phases"))
         assertTrue(answer.contains("lunar eclipse"))
+        assertEquals(2, answer.count { it == '.' })
     }
 
     @Test fun unrelatedQuestionsStillUseModel() {
