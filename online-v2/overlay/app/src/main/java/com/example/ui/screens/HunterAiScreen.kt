@@ -1,6 +1,7 @@
 package com.example.ui.screens
 import android.Manifest
 import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -53,6 +54,9 @@ fun HunterAiScreen(){
     }
     val systemService=remember(context){SystemService(CompactSystemModel(context))}
     var systemMode by remember{mutableStateOf(false)}
+    val aiPrefs=remember(context){context.getSharedPreferences("hunter_ai",Context.MODE_PRIVATE)}
+    var onlineResearch by remember{mutableStateOf(aiPrefs.getBoolean("online_research",false))}
+    var wifiOnly by remember{mutableStateOf(aiPrefs.getBoolean("wifi_only",false))}
     var systemGoal by remember{mutableStateOf(SystemGoal.STUDY)}
     DisposableEffect(Unit){onDispose{CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}}
     val scroll=rememberScrollState()
@@ -76,6 +80,15 @@ fun HunterAiScreen(){
             Text("System quests")
             Switch(checked=systemMode,onCheckedChange={systemMode=it},enabled=!busy)
         }
+        if(!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Public web lookup")
+            Switch(checked=onlineResearch,onCheckedChange={onlineResearch=it;aiPrefs.edit().putBoolean("online_research",it).apply()},enabled=!busy)
+        }
+        if(onlineResearch&&!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Wi-Fi only")
+            Switch(checked=wifiOnly,onCheckedChange={wifiOnly=it;aiPrefs.edit().putBoolean("wifi_only",it).apply()},enabled=!busy)
+        }
+        if(onlineResearch&&!systemMode) Text("Sends this question to Wikipedia or Crossref. Replies show the source excerpt; local chat still works offline.",style=MaterialTheme.typography.bodySmall)
         if(systemMode){
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 SystemGoal.values().forEach{goal->FilterChip(selected=systemGoal==goal,onClick={systemGoal=goal},label={Text(goal.label)},enabled=!busy)}
@@ -133,7 +146,7 @@ fun HunterAiScreen(){
                                 val notice=if(result.source==ReplySource.FALLBACK) "Offline fallback suggestion.\n" else ""
                                 messages.add("SYSTEM" to (notice+result.reply.display()))
                             }else{
-                                val answer=CompactAi.chat(context,history){partial->
+                                val answer=CompactAi.chat(context,history,onlineResearch,wifiOnly){partial->
                                     if(partial.isNotBlank()){
                                         firstText.compareAndSet(0,android.os.SystemClock.elapsedRealtime()-started)
                                         handler.post{if(streaming.get()&&replyIndex<messages.size)messages[replyIndex]="HUNTER AI" to partial}
@@ -143,7 +156,8 @@ fun HunterAiScreen(){
                                 messages[replyIndex]="HUNTER AI" to answer
                                 val total=(android.os.SystemClock.elapsedRealtime()-started)/1000
                                 val first=firstText.get()/1000
-                                modelState=GemmaModel.label(context)+" ready • first text "+first+"s • full "+total+"s"
+                                modelState=if(firstText.get()>0)GemmaModel.label(context)+" ready • first text "+first+"s • full "+total+"s"
+                                           else "Hunter AI • reply "+total+"s"
                             }
                         }catch(e:CancellationException){streaming.set(false);throw e}
                         catch(e:Throwable){
