@@ -84,3 +84,5 @@ license_url = "https://www.apache.org/licenses/LICENSE-2.0" if template == "qwen
 assets=root/"app/src/main/assets"
 assets.mkdir(parents=True,exist_ok=True)
 (assets/"Model-NOTICE.txt").write_text(label+" is provided under "+license_name+"; see "+license_url+"\n",encoding="utf-8")
+if template == "qwen":
+    shutil.copyfile(Path(__file__).resolve().parents[1]/"system/licenses/Qwen-LICENSE.txt", assets/"Qwen-LICENSE.txt")
