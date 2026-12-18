@@ -1,5 +1,12 @@
 name: Hunter Qwen 0.5B Candidate
 on:
+  push:
+    branches: [feature/hunter-ai-core-fixes]
+    paths:
+      - .github/workflows/hunter-qwen-candidate.yml
+      - online-v2/prepare.py
+      - online-v2/overlay/app/src/main/java/com/example/localai/**
+      - system/prepare.py
   workflow_dispatch:
 permissions:
   contents: read
