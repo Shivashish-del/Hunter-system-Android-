@@ -1,14 +1,18 @@
+# CI build workflow
 name: Build Hunter System Local AI APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/local-ai-roadmap
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Android APK with bundled local AI
+    name: Build and verify Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
@@ -27,14 +31,27 @@ jobs:
           test -f android-project/app/src/main/cpp/CMakeLists.txt
           test -f android-project/app/build.gradle.kts
           test -f android-project/gradle/wrapper/gradle-wrapper.properties
-          # Match the NDK installed by this workflow.
-          sed -i '/^android {/a\  ndkVersion = "27.2.12479018"' android-project/app/build.gradle.kts
+
+      - name: Apply Android local AI roadmap integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android-overlay.patch.gz
+          gzip -dc android-overlay.patch.gz | patch --batch --forward -p1 -d android-project
+          test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
+          test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
+          test -f android-project/app/src/main/java/com/example/localai/DeviceMemoryProfile.kt
+          grep -q 'android.permission.INTERNET' android-project/app/src/main/AndroidManifest.xml
+          if grep -Eqi 'firebase|google-services|secrets-gradle-plugin|SERVER_SIDE_GEMINI' android-project/app/build.gradle.kts android-project/build.gradle.kts android-project/gradle/libs.versions.toml android-project/metadata.json; then
+            echo "Cloud AI / Firebase build dependencies must not be present in the local-only Android app."
+            exit 1
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -49,24 +66,22 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Create debug keystore
+      - name: Create CI debug signing keystore
         shell: bash
         working-directory: android-project
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          set -euo pipefail
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          test -s debug.keystore
 
-      - name: Download and verify Qwen model
+      - name: Run Android unit tests
         shell: bash
+        working-directory: android-project
+        env:
+          ANDROID_NDK_VERSION: 27.2.12479018
         run: |
           set -euo pipefail
-          mkdir -p android-project/app/src/main/assets
-          curl --fail --location --retry 5 --retry-all-errors \
-            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf" \
-            --output android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf
-          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf" | sha256sum --check
-          test "$(stat -c%s android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf)" -gt 450000000
+          gradle --no-daemon --stacktrace testDebugUnitTest
 
       - name: Build debug APK
         shell: bash
@@ -79,16 +94,18 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Verify bundled AI in APK
+      - name: Verify APK contains native AI library and does not bundle GGUF
         shell: bash
         working-directory: android-project
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
-          unzip -p "$apk" assets/qwen2.5-0.5b-instruct-q4_k_m.gguf | sha256sum | grep -F '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
           unzip -Z1 "$apk" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
+          if grep -Ei '\.gguf$' apk-entries.txt; then
+            echo "GGUF model must remain in app-private storage / first-run import, not bundled in APK."
+            exit 1
+          fi
 
       - name: Upload AI-enabled APK
         uses: actions/upload-artifact@v4

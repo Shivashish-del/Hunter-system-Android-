@@ -1,0 +1,16 @@
+{
+  "active_model": "qwen2.5-0.5b-instruct-q4_k_m",
+  "backend": "llama_cpp_python",
+  "models": {
+    "qwen2.5-0.5b-instruct-q4_k_m": {
+      "display_name": "Qwen 2.5 0.5B Instruct Q4_K_M",
+      "file_name": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "download_url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "context_size": 1024,
+      "chat_template": "chatml",
+      "default_temperature": 0.25,
+      "max_tokens": 420
+    }
+  }
+}
