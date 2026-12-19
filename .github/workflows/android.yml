@@ -32,6 +32,21 @@ jobs:
           test -f android-project/app/build.gradle.kts
           test -f android-project/gradle/wrapper/gradle-wrapper.properties
 
+      - name: Apply Android local AI roadmap integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android-overlay.patch.gz
+          gzip -dc android-overlay.patch.gz | patch --batch --forward -p1 -d android-project
+          test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
+          test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
+          test -f android-project/app/src/main/java/com/example/localai/DeviceMemoryProfile.kt
+          grep -q 'android.permission.INTERNET' android-project/app/src/main/AndroidManifest.xml
+          if grep -Eqi 'firebase|google-services|secrets-gradle-plugin|SERVER_SIDE_GEMINI' android-project/app/build.gradle.kts android-project/build.gradle.kts android-project/gradle/libs.versions.toml android-project/metadata.json; then
+            echo "Cloud AI / Firebase build dependencies must not be present in the local-only Android app."
+            exit 1
+          fi
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
