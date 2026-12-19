@@ -1,3 +1,4 @@
+# CI build workflow
 name: Build Hunter System Local AI APK
 
 on:
