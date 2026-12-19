@@ -1,40 +1,29 @@
 # Android local AI roadmap integration
 
-## Source package reviewed
+## Source integration
 
-The supplied `Hunter_System_Local_AI_Android_Source(1).zip` contains a Kotlin/Jetpack Compose Android application, a JNI wrapper, and a CMake target for llama.cpp. The source package is the integration reference for this work.
+The Android app is stored in `hunter-system.zip`. The branch now carries `android-overlay.patch.gz`, a source overlay applied by `.github/workflows/android.yml` immediately after extracting the archive. The CI build therefore compiles the integrated Android source, not the unmodified ZIP alone.
 
-## Existing local inference components
+## Implemented in the Android overlay
 
-- `com.example.localai.NativeLlama`: JNI facade for loading a GGUF and generating text.
-- `com.example.localai.LocalAiEngine`: app-private model storage and coroutine-dispatched inference.
-- `com.example.ui.screens.HunterAiScreen`: current Compose chat screen.
-- `app/src/main/cpp/CMakeLists.txt` and `hunter_llama_jni.cpp`: native llama.cpp build and JNI implementation.
-
-## Required changes before this can be called integrated
-
-1. Replace the current bundled-model install path with a first-run model download/import flow. Download to a temporary file, report progress, verify expected size and SHA-256, then atomically move into app-private storage. Never bundle the GGUF in the APK.
-2. Keep the supplied Qwen 2.5 0.5B Instruct Q4_K_M model as the initial low-memory profile. Do not silently switch to a larger model. A model picker can be added later.
-3. Make context length configurable, defaulting to 2048 only when the device can safely allocate it; retain a lower-memory fallback and expose a clear load failure rather than promising 2 GB compatibility without measurement.
-4. Add a typed roadmap result with a goal, summary, 3–6 phases, 3–6 steps per phase, a quest per phase, and source URLs.
-5. Add a roadmap service that calls local inference, validates the JSON response, strips surrounding text, retries once with a stricter prompt and lower temperature, and reports a useful error if validation still fails.
-6. Add optional keyless web research with an offline fallback. Network research must be clearly distinguished from the fully local model inference; the app must never send prompts to a cloud AI service.
-7. Replace or extend the current chat-first AI screen with a roadmap generator and rendered phase/quest cards. Keep the model import/load status visible.
-8. Connect generated quests through the existing app's quest/habit workflow only after explicit user confirmation. AI output must not award XP, change rank, or bypass progression validation.
-9. Keep rank/progression rules untouched. In particular, do not alter the established S-rank or S++ time requirements.
-10. Add unit tests for schema validation, malformed output, retry behavior, offline research, and quest-import safety.
+- Native in-process llama.cpp JNI inference; arm64-v8a only.
+- Official Qwen 2.5 0.5B Instruct Q4_K_M GGUF, pinned revision and SHA-256 `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
+- Model download/import to app-private storage with progress, temporary-file handling, GGUF validation and SHA-256 verification; model weights are not bundled in the APK.
+- Roadmap UI and local JSON planner: 3–6 phases, 3–6 steps per phase, one measurable quest per phase, one strict retry, and validated source URLs.
+- Optional keyless DuckDuckGo research. Only the goal query is sent to the search engine; the AI prompt and model output stay on-device. Research failure falls back to offline local generation.
+- Firebase, Gemini, Google Services and Secrets Gradle dependencies/plugins removed from the Android build.
+- Conservative device memory profile: 1024-token context / one CPU thread for low-memory and 2 GB-class devices; native context allocation can fall back further. The app refuses model loading under a low-memory condition.
+- AI-generated plans do not award XP, change ranks or complete quests. Existing progression code is not modified.
+- Unit tests for roadmap validation/source allowlisting and memory-profile selection, plus an instrumented on-device model smoke test.
 
 ## Verification status
 
-The supplied ZIP is source code, not a verified APK. The native llama.cpp target, JNI signatures, Gradle build, memory use, and token speed still require an Android NDK build and physical-device testing. No claim of a successful Android build or 2 GB device compatibility is made here.
+The previous CI run `50520319818` built the pre-overlay source archive successfully, verified the ARM64 JNI library and confirmed no GGUF was bundled. That APK is not the final roadmap build.
 
-## Build outline
+The new overlay-enabled build is running under GitHub Actions. Its Gradle tests, NDK build, APK inspection and artifact upload must all pass before a candidate APK is considered build-verified.
 
-Open the project in Android Studio, install the Android SDK and NDK plus CMake 3.22.1, allow the pinned llama.cpp dependency to resolve, then run:
+Physical-device verification is still mandatory: install the candidate on a real ARM64 Android phone, import/download the model, run repeated inference offline and with web research, and record peak PSS, load time, token speed and thermal behavior. A real 2 GB RAM device must pass those tests before 2 GB compatibility can be claimed. This environment cannot operate the user's phone or report those measurements.
 
-```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
-```
+## Release gate
 
-Install and exercise the resulting debug APK on a physical ARM64 device, recording peak RAM, model load time, and generation speed before setting compatibility claims.
+Do not label the app complete or distribute a final APK until the overlay-enabled CI build and physical-device tests pass. A CI debug APK is a test artifact; a production release requires the user's own signing key.
