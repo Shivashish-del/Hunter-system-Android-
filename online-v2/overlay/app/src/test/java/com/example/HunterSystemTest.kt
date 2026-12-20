@@ -79,7 +79,7 @@ class HunterSystemTest {
         s=s.copy(days=listOf(DayRecord(date.toString(),quests=listOf(
             Quest("$date:weekly","weekly","study",10,done=true,completedOn=date.toString()),
             Quest("$date:boss","boss","study",15,done=true,completedOn=date.toString())
-        ))))
+        ) + (0..6).map { i -> Quest("extra-$i","daily","coding",5,done=true,completedOn=date.toString()) })))
         s=GameEngine.buy(s,"Research I",true)
         assertTrue("Research I" in s.skills)
         assertTrue("Research II" in GameEngine.buy(s,"Research II",true).skills)
