@@ -105,6 +105,23 @@ jobs:
             exit 1
           fi
 
+      - name: Bundle and checksum-verify official Qwen GGUF
+        shell: bash
+        run: |
+          set -euo pipefail
+          model=android-project/app/src/main/assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          mkdir -p "$(dirname "$model")"
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 \
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf" \
+            --output "$model"
+          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $model" | sha256sum --check
+          test "$(stat -c %s "$model")" -ge 450000000
+          test "$(head -c 4 "$model")" = "GGUF"
+          python3 ci/prepare_android_release.py
+          grep -q 'ensureBundledModel' android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt
+          grep -q 'enabled=true' android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt
+          ls -lh "$model"
+
       - name: Locate model manager and AI startup sources
         shell: bash
         run: |
@@ -190,7 +207,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Verify APK contains native AI library and does not bundle GGUF
+      - name: Verify APK contains native AI library and bundled Qwen GGUF
         shell: bash
         working-directory: android-project
         run: |
@@ -198,10 +215,11 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           unzip -Z1 "$apk" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          if grep -Ei '\.gguf$' apk-entries.txt; then
-            echo "GGUF model must remain in app-private storage / first-run import, not bundled in APK."
-            exit 1
-          fi
+          grep -E 'assets/.*qwen2\\.5-0\\.5b-instruct-q4_k_m\\.gguf$' apk-entries.txt
+          unzip -p "$apk" assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf | head -c 4 | grep -aFx 'GGUF'
+          apk_size=$(stat -c %s "$apk")
+          test "$apk_size" -gt 450000000
+          echo "Verified APK size: $apk_size bytes; bundled model asset and ARM64 JNI are present."
 
       - name: Upload AI-enabled APK
         uses: actions/upload-artifact@v4
