@@ -50,7 +50,7 @@ object CompactAi {
             if(Regex("(?i)\\b(paper|papers|doi|scholarly|journal|publication|research study)\\b").containsMatchIn(question)){
                 scholarlySearch(query)?.let{researchCache[question]=now to it;return@withLock it}
             }
-            val url=java.net.URL("https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+query+"&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exchars=500&format=json&formatversion=2")
+            val url=java.net.URL("https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+query+"&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exchars=650&format=json&formatversion=2")
             val connection=url.openConnection() as javax.net.ssl.HttpsURLConnection
             try {
                 connection.instanceFollowRedirects=false
@@ -68,10 +68,20 @@ object CompactAi {
                         bytes.write(buffer,0,n)
                     }
                 }
-                val page=org.json.JSONObject(bytes.toString("UTF-8")).optJSONObject("query")?.optJSONArray("pages")?.optJSONObject(0)?:return@withLock null
-                val id=page.optLong("pageid",0)
-                val extract=page.optString("extract").replace('<',' ').replace('>',' ').take(500)
-                if(id<=0 || extract.isBlank())null else Pair(extract,"https://en.wikipedia.org/?curid="+id).also{researchCache[question]=now to it}
+                val pages=org.json.JSONObject(bytes.toString("UTF-8")).optJSONObject("query")?.optJSONArray("pages")?:return@withLock null
+                val excerpts=mutableListOf<String>()
+                val links=mutableListOf<String>()
+                for(i in 0 until minOf(pages.length(),3)){
+                    val page=pages.optJSONObject(i)?:continue
+                    val id=page.optLong("pageid",0)
+                    val title=page.optString("title").replace('<',' ').replace('>',' ').take(160)
+                    val extract=page.optString("extract").replace('<',' ').replace('>',' ').take(650)
+                    if(id>0 && extract.isNotBlank()){
+                        excerpts.add("Source "+(excerpts.size+1)+": "+title+"\\n"+extract)
+                        links.add("https://en.wikipedia.org/?curid="+id)
+                    }
+                }
+                if(excerpts.isEmpty())null else Pair(excerpts.joinToString("\\n\\n"),links.joinToString("\\n")).also{researchCache[question]=now to it}
             } catch(e:CancellationException){throw e} catch(e:Exception){null} finally {connection.disconnect()}
         }
     }
