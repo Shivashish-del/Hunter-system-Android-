@@ -608,3 +608,14 @@ if "Internet research is required before every roadmap" not in s:
     raise SystemExit("Mandatory research explanation was not applied to the Hunter AI screen.")
 screen.write_text(s)
 print("UI now clearly communicates mandatory online research and local inference.")
+
+
+# The endgame test now supplies an explicit National rank, so import its enum.
+test = Path("android-project/app/src/test/java/com/example/HunterAnalyticsAndUpgradeUnitTest.kt")
+t = test.read_text()
+if "import com.example.data.model.RankTier" not in t:
+    anchor = "import com.example.data.model.RewardClaim"
+    if t.count(anchor) != 1:
+        raise SystemExit("Could not locate test import anchor for RankTier.")
+    t = t.replace(anchor, anchor + chr(10) + "import com.example.data.model.RankTier", 1)
+test.write_text(t)
