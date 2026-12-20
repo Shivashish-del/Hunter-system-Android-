@@ -19,7 +19,8 @@ data class HunterState(
 /** All progression is derived from completed records. The model cannot award anything. */
 object GameEngine {
     val goals = setOf("study", "coding", "wellbeing")
-    val skillCosts = linkedMapOf("Focus I" to 10, "Focus II" to 20, "Planner" to 15)
+    val skillCosts = linkedMapOf("Focus I" to 10, "Focus II" to 20, "Planner" to 15, "Research I" to 15, "Research II" to 30, "Builder" to 20, "Discipline" to 25)
+    val skillPrerequisites = mapOf("Focus II" to setOf("Focus I"), "Research II" to setOf("Research I"))
     val itemCosts = linkedMapOf("Blue badge" to 10, "Silver badge" to 25)
     fun week(date: LocalDate): String = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
     fun xp(q: Quest): Int = when(q.period) { "weekly" -> 40; "boss" -> 60; else -> q.minutes * 2 }
@@ -102,7 +103,7 @@ object GameEngine {
     fun buy(s: HunterState, name: String, skill: Boolean): HunterState {
         val owned=if(skill)s.skills else s.inventory
         val cost=(if(skill)skillCosts else itemCosts)[name] ?: return s
-        if(name in owned || balance(s)<cost || (name=="Focus II" && "Focus I" !in s.skills)) return s
+        if(name in owned || balance(s)<cost || !skillPrerequisites[name].orEmpty().all { it in s.skills }) return s
         return if(skill)s.copy(skills=owned+name) else s.copy(inventory=owned+name)
     }
 
