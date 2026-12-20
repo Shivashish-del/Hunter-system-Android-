@@ -9,6 +9,21 @@ concurrency:
   group: hunter-ai-core-validation
   cancel-in-progress: true
 jobs:
+  backend-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: online-v2/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check backend JavaScript syntax
+        run: node --check server.mjs && node --check policy.mjs
+      - name: Run backend policy tests
+        run: node --test policy.test.mjs
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
