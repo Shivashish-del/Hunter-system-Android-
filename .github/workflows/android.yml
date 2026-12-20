@@ -277,6 +277,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          current_sha="$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | awk 'NR==1 {print $1}')"
+          if [[ "$current_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping release upload from superseded commit $GITHUB_SHA; branch is at $current_sha."
+            exit 0
+          fi
           tag=hunter-system-apk
           apk=android-project/app/build/outputs/apk/debug/app-debug.apk
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
