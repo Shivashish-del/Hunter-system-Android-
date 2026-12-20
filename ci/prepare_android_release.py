@@ -526,11 +526,26 @@ if start < 0 or end < 0:
     raise SystemExit("Could not safely locate full-model hash validation.")
 end += len(end_marker)
 replacement = """            val marker = File(target.parentFile, target.name + ".sha256")
-            fun valid(file: File): Boolean = file.isFile && file.length() >= 450_000_000L &&
-                marker.isFile && marker.readText().trim() == expected && file.inputStream().use { input ->
+            fun hash(file: File): String {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            fun valid(file: File): Boolean {
+                if (!file.isFile || file.length() < 450_000_000L) return false
+                val headerOk = file.inputStream().use { input ->
                     val magic = ByteArray(4)
                     input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
                 }
+                if (!headerOk) return false
+                if (marker.isFile && marker.readText().trim() == expected) return true
+                val verified = hash(file) == expected
+                if (verified) marker.writeText(expected)
+                return verified
+            }
             if (valid(target)) return@synchronized"""
 e = e[:start] + replacement + e[end:]
 old = 'check(digest.digest().joinToString("") { "%02x".format(it) } == expected && valid(temp))'
