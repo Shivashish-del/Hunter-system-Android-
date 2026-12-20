@@ -2,6 +2,7 @@ import http from "node:http";
 import { initializeApp, applicationDefault } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { system, moderationDecision, validateHistory, parseReply } from "./policy.mjs";
+import { completeWithFallback } from "./provider-routing.mjs";
 
 const legacyKey = process.env.HUNTER_AI_API_KEY;
 const geminiKey = process.env.HUNTER_GEMINI_API_KEY;
@@ -63,38 +64,9 @@ async function api(path, body, { base = moderationBase, secret = moderationKey }
   return await r.json();
 }
 async function chatCompletion(messages) {
-  let lastError;
-  for (const provider of providers) {
-    try {
-      const response = await fetch(provider.base + "/chat/completions", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + provider.secret, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: provider.model,
-          messages: [{ role: "system", content: system }, ...messages],
-          response_format: { type: "json_object" },
-          max_tokens: 700
-        }),
-        signal: AbortSignal.timeout(18000)
-      });
-      if (!response.ok) {
-        const error = new Error("AI provider rejected request");
-        error.status = response.status;
-        // Only fail over for transient capacity/service errors, never auth or invalid requests.
-        if (![408, 429, 500, 502, 503, 504].includes(response.status)) throw error;
-        lastError = error;
-        continue;
-      }
-      const data = await response.json();
-      const answer = parseReply(data.choices?.[0]?.message?.content);
-      return { answer, provider: provider.name };
-    } catch (error) {
-      if (error.status && ![408, 429, 500, 502, 503, 504].includes(error.status)) throw error;
-      lastError = error;
-    }
-  }
-  throw lastError || new Error("No AI provider available");
+  return completeWithFallback({ providers, messages, systemPrompt: system, parseReply });
 }
+
 async function moderate(messages) {
   const result = await api("moderations", {
     model: process.env.HUNTER_MODERATION_MODEL || "omni-moderation-latest",
