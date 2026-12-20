@@ -137,7 +137,7 @@ def extract_answer(stdout):
             lines.append("QUEST: " + phase["quest"])
         lines.append("SOURCES:")
         lines.extend(data["sources"])
-        return "\\n".join(lines)
+        return "\n".join(lines)
     except (ValueError, KeyError, TypeError):
         return raw
 
