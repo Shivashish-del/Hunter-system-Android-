@@ -176,11 +176,6 @@ object CompactAi {
                 val title=item.optString("title").replace('<',' ').replace('>',' ').take(180)
                 val index=item.optJSONObject("abstract_inverted_index")?:continue
                 val words=java.util.TreeMap<Int,String>()
-                val keys=index.keys()
-                while(keys.hasNext()){
-                    val word=keys.next().replace('<',' ').replace('>',' ').take(80)
-                    val positions=index.optJSONArray(keys.next()) 
-                }
                 val keyNames=index.keys()
                 while(keyNames.hasNext()){
                     val word=keyNames.next()
