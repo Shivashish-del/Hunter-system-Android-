@@ -10,20 +10,22 @@ s = s.replace(old, "val engine = remember { runCatching { LocalAiEngine.shared(c
 s, n = re.subn(r"^\s*DisposableEffect\(engine\) \{ onDispose \{ engine\?\.close\(\) \} \}\s*$",
                "    // Native model is application-scoped; tab changes must not unload it.", s, count=1, flags=re.M)
 assert n == 1, "Screen-scoped native engine disposal point changed"
-pattern = re.compile(
-    r'(\s*)status = "Installing bundled Qwen GGUF into private app storage…".*?'
-    r'(\s*)loaded = true', re.S)
-replacement = r'''\1if (!engine.isLoaded()) {
-\1    status = "Installing bundled Qwen GGUF into private app storage…"
-\1    engine.ensureBundledModel()
-\1    status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
-\1    engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
-\1    status = "Testing local Qwen inference…"
-\1    check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
-\1}
-\2loaded = true'''
-s, n = pattern.subn(replacement, s, count=1)
-assert n == 1, "AI startup sequence changed"
+old = """                status = "Installing bundled Qwen GGUF into private app storage…"
+                engine.ensureBundledModel()
+                status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
+                engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
+                status = "Testing local Qwen inference…"
+                check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }"""
+new = """                if (!engine.isLoaded()) {
+                    status = "Installing bundled Qwen GGUF into private app storage…"
+                    engine.ensureBundledModel()
+                    status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
+                    engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
+                    status = "Testing local Qwen inference…"
+                    check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
+                }"""
+assert s.count(old) == 1, "AI startup sequence changed"
+s = s.replace(old, new)
 screen.write_text(s)
 
 engine = root / "localai/LocalAiEngine.kt"
