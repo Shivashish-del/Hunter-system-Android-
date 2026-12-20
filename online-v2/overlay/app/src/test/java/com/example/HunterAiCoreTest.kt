@@ -91,13 +91,14 @@ class HunterAiCoreTest {
         val sources = com.example.localai.ResearchSourcePolicy.verifiedUrls(
             "https://en.wikipedia.org/?curid=123\\n" +
             "https://www.wikidata.org/wiki/Q42\\n" +
+            "https://openalex.org/W123456789\\n" +
             "http://en.wikipedia.org/wiki/Unsafe\\n" +
             "https://evil.example/forged\\n" +
             "https://user@doi.org/10.1234/test\\n" +
             "https://doi.org/10.1234/test"
         )
         assertEquals(
-            listOf("https://en.wikipedia.org/?curid=123", "https://www.wikidata.org/wiki/Q42", "https://doi.org/10.1234/test"),
+            listOf("https://en.wikipedia.org/?curid=123", "https://www.wikidata.org/wiki/Q42", "https://openalex.org/W123456789", "https://doi.org/10.1234/test"),
             sources
         )
     }
