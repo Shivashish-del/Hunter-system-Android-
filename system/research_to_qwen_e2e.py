@@ -73,7 +73,7 @@ def run_qwen(prompt_text, temperature):
             {"role": "user", "content": prompt_text}
         ],
         "temperature": temperature,
-        "max_tokens": 768,
+        "max_tokens": 1024,
         "stream": False
     }
     req = urllib.request.Request(
@@ -153,15 +153,14 @@ evidence = "\n\n".join(
 )
 source_urls = [item["url"] for item in sources]
 prompt_text = (
-    "Write a beginner learning roadmap about " + TOPIC + ". Use the research below only "
-    "for facts. Follow this exact template and do not repeat the research text. "
-    "GOAL SUMMARY: one sentence.\n"
-    "PHASE 1:\n1. action\n2. action\n3. action\nMILESTONE: one short result\nQUEST: one task\n"
-    "PHASE 2:\n1. action\n2. action\n3. action\nMILESTONE: one short result\nQUEST: one task\n"
-    "PHASE 3:\n1. action\n2. action\n3. action\nMILESTONE: one short result\nQUEST: one task\n"
-    "SOURCES: copy exactly one URL from the URL list. Replace every example with useful "
-    "specific content. Keep each line short.\nRESEARCH FACTS:\n" + evidence +
-    "\nURL LIST:\n" + source_urls[0]
+    "Create a short beginner roadmap for learning photosynthesis. "
+    "Use the research notes below for facts and include the source URL at the end. "
+    "Output exactly three sections named PHASE 1, PHASE 2, and PHASE 3. "
+    "Each section must contain exactly three numbered actions, one line beginning MILESTONE:, "
+    "and one line beginning QUEST:. Start with GOAL SUMMARY: and finish with SOURCES:. "
+    "Do not copy the research notes.\n"
+    "Research notes: " + sources[0]["excerpt"][:220] + "\n"
+    "Source URL: " + source_urls[0]
 )
 run = run_qwen(prompt_text, 0.1)
 if run.returncode:
