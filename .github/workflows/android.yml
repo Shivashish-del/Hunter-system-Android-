@@ -215,7 +215,7 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           unzip -Z1 "$apk" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          grep -E 'assets/.*qwen2\.5-0\.5b-instruct-q4_k_m\.gguf
+          grep -Fx 'assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf' apk-entries.txt
           python3 - <<'PY'
           import zipfile
           apk = "app/build/outputs/apk/debug/app-debug.apk"
