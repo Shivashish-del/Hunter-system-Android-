@@ -138,7 +138,14 @@ object CompactAi {
         if(question.length>600)return@withContext "Please ask a shorter question, up to 600 characters."
         // Roadmaps always require live public evidence; the goal text is sent to the public lookup endpoint.
         val research=question.startsWith("research:",ignoreCase=true)
-        val topic=if(research)question.substringAfter(":").trim() else question
+        val genericRoadmapFollowUp=question.trim().matches(
+            Regex("(?i)^(?:give me (?:a |the )?)?(?:road\\s*map|steps|study plan)[.!?]?$")
+        )
+        val topic=when {
+            research -> question.substringAfter(":").trim()
+            roadmap && genericRoadmapFollowUp && !previous.isNullOrBlank() -> previous.trim()
+            else -> question
+        }
         LocalSafety.gate(topic)?.let{return@withContext it}
         val privateLooking=Regex("(?i)\\b(i|my|me|mine|our|we)\\b").containsMatchIn(topic)
         val evidence=if(connected(context,wifiOnly) && (roadmap || research || useInternet&&!privateLooking) && (!privateLooking || roadmap))lookup(topic) else null
