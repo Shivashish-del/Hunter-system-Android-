@@ -5,6 +5,33 @@ root=Path(sys.argv[1]); project=Path(__file__).resolve().parents[1]
 runpy.run_path(str(project/'online-v2/prepare.py'),run_name='__main__')
 settings=root/'settings.gradle.kts'
 settings.write_text(settings.read_text().replace('plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }', ''))
+settings_text = settings.read_text()
+compose_resolution = """pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
+                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:" + requested.version)
+            }
+        }
+    }
+}
+"""
+if 'requested.id.id == "org.jetbrains.kotlin.plugin.compose"' not in settings_text:
+    if "pluginManagement {" in settings_text:
+        settings_text = settings_text.replace(
+            "pluginManagement {",
+            """pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
+                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:" + requested.version)
+            }
+        }
+    }""", 1)
+    else:
+        settings_text = compose_resolution + settings_text
+    settings.write_text(settings_text)
+
 java=root/'app/src/main/java/com/example'
 keep={'localai','system','online','ui'}
 for p in java.iterdir():
