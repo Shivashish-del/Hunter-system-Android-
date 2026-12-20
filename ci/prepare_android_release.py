@@ -443,7 +443,7 @@ for rel, state_name in [
     if call not in s:
         raise SystemExit(f"Could not locate achievement call level argument in {rel}.")
     if "rankTier = " + state_name + ".rankTier," not in s:
-        s = s.replace(call, call + "\\n            rankTier = " + state_name + ".rankTier,", 1)
+        s = s.replace(call, call + chr(10) + "            rankTier = " + state_name + ".rankTier,", 1)
     p.write_text(s)
 
 test_dir = Path("android-project/app/src/test/java/com/example/data/model")
