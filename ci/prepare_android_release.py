@@ -155,3 +155,107 @@ elif m.group(1) != "1.2-local-ai":
     raise SystemExit(f"Unexpected app versionName {m.group(1)!r}; inspect before bumping.")
 gradle_file.write_text(g)
 print("Android package upgrade version set to 2 (1.2-local-ai).")
+
+
+# Provide a deliberate, confirmed path from generated phase quests into the
+# existing Hunter habit/quest system. Saving does not complete quests or grant XP.
+vm = Path("android-project/app/src/main/java/com/example/ui/viewmodel/HunterViewModel.kt")
+v = vm.read_text()
+if "fun saveGeneratedQuests(" not in v:
+    marker = "    fun saveHabit(habit: Habit) {"
+    method = """    fun saveGeneratedQuests(questNames: List<String>) {
+        val safeNames = questNames.map { it.trim().take(120) }.filter { it.isNotBlank() }.distinct()
+        if (safeNames.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            var order = repository.getAllHabitsOnce().maxOfOrNull { it.orderIndex } ?: 0
+            safeNames.forEach { questName ->
+                order += 1
+                repository.saveHabit(
+                    Habit(
+                        name = questName,
+                        stat = "INT",
+                        frequency = "daily",
+                        xpPerCheck = 10,
+                        isActive = true,
+                        isReminderEnabled = false,
+                        orderIndex = order
+                    )
+                )
+            }
+            HunterStatusWidgetProvider.requestUpdate(getApplication())
+        }
+    }
+
+"""
+    if v.count(marker) != 1:
+        raise SystemExit("Could not safely locate HunterViewModel habit-save insertion point.")
+    v = v.replace(marker, method + marker)
+    vm.write_text(v)
+
+screen = Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+s = screen.read_text()
+required_imports = [
+    "import androidx.compose.material3.AlertDialog",
+    "import androidx.compose.material3.TextButton",
+    "import androidx.lifecycle.viewmodel.compose.viewModel",
+    "import com.example.data.model.Habit",
+    "import com.example.ui.viewmodel.HunterViewModel"
+]
+for imp in required_imports:
+    if imp not in s:
+        anchor = "import androidx.compose.material3.Button"
+        if imp.startswith("import androidx.lifecycle"):
+            anchor = "import androidx.compose.runtime.setValue"
+        elif imp.startswith("import com.example"):
+            anchor = "import com.example.localai.RoadmapService"
+        if anchor not in s:
+            raise SystemExit("Could not locate import anchor for confirmed quest import UI.")
+        s = s.replace(anchor, anchor + "\n" + imp, 1)
+
+if "val hunterViewModel: HunterViewModel = viewModel()" not in s:
+    anchor = "    val scope = rememberCoroutineScope()"
+    if s.count(anchor) != 1:
+        raise SystemExit("Could not locate Hunter AI composable scope.")
+    s = s.replace(anchor, anchor + "\n    val hunterViewModel: HunterViewModel = viewModel()", 1)
+if "var roadmapImported by remember" not in s:
+    anchor = "    var roadmap by remember { mutableStateOf<HunterRoadmap?>(null) }"
+    if s.count(anchor) != 1:
+        raise SystemExit("Could not locate roadmap state for quest import confirmation.")
+    s = s.replace(anchor, anchor + "\n    var roadmapImported by remember { mutableStateOf(false) }\n    var showImportConfirmation by remember { mutableStateOf(false) }", 1)
+s = s.replace("busy = true; roadmap = null", "busy = true; roadmap = null; roadmapImported = false; showImportConfirmation = false")
+marker = '        Text("Safety: generated plans do not award XP, change rank, or complete quests. Progression remains controlled by Hunter System.", style = MaterialTheme.typography.bodySmall)'
+insert = """        if (roadmap != null) {
+            Button(
+                onClick = { showImportConfirmation = true },
+                enabled = !busy && !roadmapImported,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (roadmapImported) "PHASE QUESTS ADDED" else "ADD PHASE QUESTS TO HUNTER SYSTEM") }
+        }
+        if (showImportConfirmation) {
+            val pendingRoadmap = roadmap
+            if (pendingRoadmap != null) {
+                AlertDialog(
+                    onDismissRequest = { showImportConfirmation = false },
+                    title = { Text("Add roadmap quests?") },
+                    text = { Text("This will add ${pendingRoadmap.phases.size} active daily quests to your Hunter System. Nothing will be marked complete and no XP or rank will be awarded. Continue?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val names = pendingRoadmap.phases.map { phase -> "${phase.title}: ${phase.quest}" }
+                            hunterViewModel.saveGeneratedQuests(names)
+                            roadmapImported = true
+                            showImportConfirmation = false
+                        }) { Text("CONFIRM ADD") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showImportConfirmation = false }) { Text("CANCEL") }
+                    }
+                )
+            }
+        }
+"""
+if marker not in s:
+    raise SystemExit("Could not locate safety text for confirmed quest import UI.")
+if "ADD PHASE QUESTS TO HUNTER SYSTEM" not in s:
+    s = s.replace(marker, insert + marker, 1)
+screen.write_text(s)
+print("Added explicit confirmation before importing AI phase quests into Hunter System.")
