@@ -113,6 +113,6 @@ if old_id in g:
     g = g.replace(old_id, new_id, 1)
 elif new_id not in g:
     raise SystemExit("Unexpected applicationId; refusing to change package identity.")
-g = re.sub(r"versionCode = \\d+", "versionCode = 3", g, count=1)
+g = g.replace("versionCode = 2", "versionCode = 3", 1)
 gradle.write_text(g)
 print("Applied parallel web-source retrieval, adaptive 2-thread inference, and conflict-free package identity.")
