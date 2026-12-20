@@ -49,3 +49,70 @@ s = s.replace("maxTokens = 420", "maxTokens = 320")
 s = s.replace("maxTokens = 460", "maxTokens = 360")
 roadmap.write_text(s)
 print("Patched application-scoped native inference lifecycle and compact roadmap generation.")
+
+
+# Speed up research by fetching the two selected source pages concurrently.
+web = root / "localai/WebResearchService.kt"
+w = web.read_text()
+for imp in ["import kotlinx.coroutines.async", "import kotlinx.coroutines.awaitAll", "import kotlinx.coroutines.coroutineScope"]:
+    if imp not in w:
+        w = w.replace("import kotlinx.coroutines.CancellationException",
+                      "import kotlinx.coroutines.CancellationException\\n" + imp, 1)
+old = """            val results = mutableListOf<ResearchSource>()
+            val matches = anchors.findAll(html).take(limit.coerceIn(1, 3)).toList()
+            for ((index, match) in matches.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val tag = hrefs.findAll(html).elementAtOrNull(index)?.groupValues?.getOrNull(1).orEmpty()
+                val rawHref = Regex("(?is)href=[\\\"']([^\\\"']+)").find(tag)?.groupValues?.get(1).orEmpty()
+                val resolved = resolveResultUrl(rawHref) ?: continue
+                val title = cleanText(match.groupValues[1]).take(180).ifBlank { resolved }
+                val excerpt = runCatching { cleanText(fetch(resolved, 700_000)).take(1600) }.getOrDefault("")
+                if (excerpt.isNotBlank()) results += ResearchSource(title, resolved, excerpt)
+            }
+            results"""
+new = """            val matches = anchors.findAll(html).take(limit.coerceIn(1, 2)).toList()
+            val tags = hrefs.findAll(html).toList()
+            coroutineScope {
+                matches.mapIndexed { index, match ->
+                    async {
+                        currentCoroutineContext().ensureActive()
+                        val tag = tags.getOrNull(index)?.groupValues?.getOrNull(1).orEmpty()
+                        val rawHref = Regex("(?is)href=[\\\"']([^\\\"']+)").find(tag)?.groupValues?.get(1).orEmpty()
+                        val resolved = resolveResultUrl(rawHref) ?: return@async null
+                        val title = cleanText(match.groupValues[1]).take(180).ifBlank { resolved }
+                        val excerpt = runCatching { cleanText(fetch(resolved, 420_000)).take(900) }.getOrDefault("")
+                        if (excerpt.isNotBlank()) ResearchSource(title, resolved, excerpt) else null
+                    }
+                }.awaitAll().filterNotNull()
+            }"""
+if old not in w:
+    raise SystemExit("Web research sequential fetch block did not match; no changes committed.")
+w = w.replace(old, new, 1)
+w = w.replace("connectTimeout = 7_000", "connectTimeout = 5_000")
+w = w.replace("readTimeout = 9_000", "readTimeout = 6_000")
+web.write_text(w)
+
+# Use a second inference thread when Android reports at least 900 MiB free.
+# Keep the one-thread fallback on genuinely constrained devices.
+engine = root / "localai/LocalAiEngine.kt"
+e = engine.read_text()
+old = "            if (!native.isLoaded) native.load(expectedModelFile.absolutePath, contextTokens, threads)"
+new = """            val adaptiveThreads = if (memory.availMem >= 900L * 1024L * 1024L) maxOf(threads, 2) else threads
+            if (!native.isLoaded) native.load(expectedModelFile.absolutePath, contextTokens, adaptiveThreads)"""
+if old not in e:
+    raise SystemExit("Native model load point did not match; refusing unsafe CPU tuning.")
+engine.write_text(e.replace(old, new, 1))
+
+# The prior debug APK was signed with a different key. Give this build a
+# distinct package ID so Android can install it beside the old app safely.
+gradle = Path("android-project/app/build.gradle.kts")
+g = gradle.read_text()
+old_id = 'applicationId = "com.aistudio.hunterindris.xrtz"'
+new_id = 'applicationId = "com.aistudio.hunterindris.xrtz.next"'
+if old_id in g:
+    g = g.replace(old_id, new_id, 1)
+elif new_id not in g:
+    raise SystemExit("Unexpected applicationId; refusing to change package identity.")
+g = re.sub(r"versionCode = \\d+", "versionCode = 3", g, count=1)
+gradle.write_text(g)
+print("Applied parallel web-source retrieval, adaptive 2-thread inference, and conflict-free package identity.")
