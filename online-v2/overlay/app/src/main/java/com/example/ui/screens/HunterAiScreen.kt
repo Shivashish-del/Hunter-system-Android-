@@ -11,7 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -36,7 +38,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HunterAiScreen(){
-    val context=LocalContext.current;val scope=rememberCoroutineScope()
+    val context=LocalContext.current;val scope=rememberCoroutineScope();val focusManager=LocalFocusManager.current
     val messages=remember{mutableStateListOf<Pair<String,String>>()}
     var input by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
@@ -129,7 +131,7 @@ fun HunterAiScreen(){
             if(messages.isEmpty())Text("Ask how to master a skill, or say: Set a 25-minute study timer.")
             messages.forEach{(role,body)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(role,style=MaterialTheme.typography.labelSmall);Spacer(Modifier.height(4.dp));Text(body)}}}
         }
-        OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.fillMaxWidth(),label={Text("What do you want to become or achieve?")},enabled=!busy,singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send))
+        OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.fillMaxWidth(),label={Text("What do you want to become or achieve?")},enabled=!busy,singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={focusManager.clearFocus()}))
         Button(onClick={
             val prompt=input.trim()
             if(prompt.isNotEmpty()){
