@@ -490,3 +490,26 @@ if chr(92) + "nimport androidx.compose.foundation.layout.imePadding" in s:
 if "import androidx.compose.foundation.layout.imePadding" not in s:
     raise SystemExit("IME import was not added.")
 screen.write_text(s)
+
+
+# Preserve the earned S+ milestone date in the app's existing JSON backup/restore.
+vm = Path("android-project/app/src/main/java/com/example/ui/viewmodel/HunterViewModel.kt")
+v = vm.read_text()
+if 'put("sPlusEarnedDate"' not in v:
+    marker = '            put("hapticEnabled", _hapticEnabled.value)'
+    if v.count(marker) != 1:
+        raise SystemExit("Could not locate preferences JSON export insertion point.")
+    v = v.replace(marker, marker + '\\n            put("sPlusEarnedDate", prefs.getString("s_plus_earned_date", ""))', 1)
+if 'p.has("sPlusEarnedDate")' not in v:
+    marker = '            if (p.has("hunterName")) setHunterName(p.getString("hunterName"))'
+    restore = '''            if (p.has("sPlusEarnedDate")) {
+                val earnedDate = p.optString("sPlusEarnedDate", "")
+                if (earnedDate.isNotBlank()) prefs.edit().putString("s_plus_earned_date", earnedDate).apply()
+                else prefs.edit().remove("s_plus_earned_date").apply()
+            }
+'''
+    if v.count(marker) != 1:
+        raise SystemExit("Could not locate preferences JSON restore insertion point.")
+    v = v.replace(marker, restore + marker, 1)
+vm.write_text(v)
+print("Included S+ earned date in existing JSON backup and restore.")
