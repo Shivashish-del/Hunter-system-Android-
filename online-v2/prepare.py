@@ -34,7 +34,6 @@ def main(s):
     return s
 edit("app/src/main/java/com/example/MainActivity.kt", main)
 edit("app/src/main/java/com/example/ui/viewmodel/HunterViewModel.kt", lambda s: once(s, 'val insertedId = repository.saveHabit(newHabit)', 'val insertedId = repository.saveHabit(newHabit)\n                if (insertedId > 0L) com.example.online.GoalAds.onNewGoalSaved()'))
-(root/"app/src/main/java/com/example/online/CloudAi.kt").unlink(missing_ok=True)
 (root/"app/src/main/java/com/example/localai/LocalAiEngine.kt").unlink(missing_ok=True)
 for p in root.rglob("*.gguf"): p.unlink()
 app_id = os.getenv("ADMOB_APP_ID","")
