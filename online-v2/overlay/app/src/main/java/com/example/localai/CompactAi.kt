@@ -89,7 +89,8 @@ object CompactAi {
                     val combinedText=excerpts.joinToString("\n\n")+
                         (wikidata?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")
                     val combinedLinks=(links+wikidata?.second.orEmpty().lineSequence().filter{it.isNotBlank()}.toList()).distinct()
-                    Pair(combinedText,combinedLinks.joinToString("\n")).also{researchCache.put(question,it,now)}
+                    val verifiedLinks=ResearchSourcePolicy.verifiedUrls(combinedLinks.joinToString("\n"))
+                    if(verifiedLinks.isEmpty())null else Pair(combinedText,verifiedLinks.joinToString("\n")).also{researchCache.put(question,it,now)}
                 }
             } catch(e:CancellationException){throw e} catch(e:Exception){null} finally {connection.disconnect()}
         }
@@ -164,7 +165,8 @@ object CompactAi {
                 excerpts.add("Publication title (metadata only, not findings): "+title)
                 links.add("https://doi.org/"+doi)
             }
-            return if(links.isEmpty())null else Pair(excerpts.joinToString("\n"),links.joinToString("\n"))
+            val verifiedLinks=ResearchSourcePolicy.verifiedUrls(links.joinToString("\n"))
+            return if(verifiedLinks.isEmpty())null else Pair(excerpts.joinToString("\n"),verifiedLinks.joinToString("\n"))
         } catch(e:Exception){return null} finally {connection.disconnect()}
     }
     private fun clean(raw:String)=LocalSafety.safeOutput(raw.substringBefore("<end_of_turn>").substringBefore("<start_of_turn>").substringBefore("<|im_end|>").substringBefore("<|im_start|>"))
