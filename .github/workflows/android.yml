@@ -197,12 +197,25 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Create CI debug signing keystore
+      - name: Restore persistent Android signing key
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/debug.keystore
+            android-project/debug.keystore
+          key: hunter-system-debug-signing-v1
+
+      - name: Create signing key only on first build
         shell: bash
         working-directory: android-project
         run: |
           set -euo pipefail
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Hunter System Android,O=Hunter System,C=IN" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          cp "$HOME/.android/debug.keystore" debug.keystore
+          test -s "$HOME/.android/debug.keystore"
           test -s debug.keystore
 
       - name: Run Android unit tests
