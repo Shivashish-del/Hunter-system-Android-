@@ -154,7 +154,7 @@ object CompactAi {
         if(!GemmaModel.installed(context))return@withContext "Local AI model is not ready. Please wait for model initialization or check model status."
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val outputLimit=if(roadmap)1024 else if(fast)64 else 112
+            val outputLimit=if(roadmap)512 else if(fast)64 else 112
             val prompt=if(roadmap){
                 val source=evidence!!
                 val instruction="Create a personalized, evidence-informed learning roadmap for this goal: "+topic+
