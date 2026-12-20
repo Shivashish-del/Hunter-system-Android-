@@ -188,7 +188,7 @@ object CompactAi {
                             "QUEST: Complete and explain " + firstStep.take(100)
                         else -> line
                     }
-                }.joinToString("\\n")
+                }.joinToString("\n")
             }
             fun validRoadmap(value:String):Boolean {
                 if(AnswerQuality.repetitive(value))return false
