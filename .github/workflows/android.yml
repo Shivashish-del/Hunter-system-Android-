@@ -63,10 +63,10 @@ jobs:
           roadmap = Path("android-project/app/src/main/java/com/example/localai/RoadmapService.kt")
           s = roadmap.read_text()
           old = "val results = if (useInternetResearch) research.search(cleanGoal, limit = 2).take(2) else emptyList()"
-          new = """val results = research.search(cleanGoal, limit = 3).take(3)
-          check(results.isNotEmpty()) {
-              "Internet research is required to generate a roadmap, but no verified web pages could be retrieved. Check your connection and try again."
-          }"""
+          new = """        val results = research.search(cleanGoal, limit = 3).take(3)
+                  check(results.isNotEmpty()) {
+                      "Internet research is required to generate a roadmap, but no verified web pages could be retrieved. Check your connection and try again."
+                  }"""
           if s.count(old) != 1:
               raise SystemExit("Expected optional research branch not found exactly once; refusing unsafe replacement.")
           s = s.replace(old, new)
@@ -80,7 +80,7 @@ jobs:
           web = Path("android-project/app/src/main/java/com/example/localai/WebResearchService.kt")
           s = web.read_text()
           if "import kotlinx.coroutines.CancellationException" not in s:
-              s = s.replace("import kotlinx.coroutines.Dispatchers", "import kotlinx.coroutines.CancellationException\\nimport kotlinx.coroutines.Dispatchers")
+              s = s.replace("import kotlinx.coroutines.Dispatchers", "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers")
           old = """        } catch (_: Exception) {
               emptyList() // offline / blocked search gracefully falls back to local-only planning
           }"""
