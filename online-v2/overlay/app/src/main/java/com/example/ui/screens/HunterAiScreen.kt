@@ -105,7 +105,7 @@ fun HunterAiScreen(){
         }
         Text(modelState,style=MaterialTheme.typography.bodySmall)
         if(GemmaModel.bundled(context)) Text(GemmaModel.label(context)+" • "+context.getString(com.example.R.string.hunter_model_license_name),style=MaterialTheme.typography.bodySmall)
-        if(!GemmaModel.installed(context) || downloading){
+        if(!GemmaModel.installed(context) || downloading || modelState.startsWith("AI load failed:")){
             if(downloading) Text("Installing model: "+progress+"%")
             else if(GemmaModel.bundled(context)) Button(onClick={retry++},enabled=!busy){Text("Retry AI initialization")}
             else Button(onClick={acceptTerms=true},enabled=!busy){Text((if(GemmaModel.importOnly(context))"Import local model (" else "Install local model (")+GemmaModel.sizeLabel(context)+")")}
