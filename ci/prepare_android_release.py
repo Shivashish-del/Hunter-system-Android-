@@ -667,3 +667,52 @@ class LocalAiDeviceSmokeTest {
 }
 """)
 print("Updated physical-device smoke test to use bundled model auto-install.")
+
+
+# Require every accepted roadmap to cite at least one URL returned by real web research.
+service = Path("android-project/app/src/main/java/com/example/localai/RoadmapService.kt")
+s = service.read_text()
+s = s.replace(
+    "Include only exact VERIFIED URLs supplied below that informed the plan; otherwise return an empty sources array.",
+    "Include at least one exact VERIFIED URL supplied below that informed the plan. Never invent or alter a URL."
+)
+s = s.replace(
+    "Include only supplied verified URLs. Goal:",
+    "Include at least one exact supplied verified URL. Never invent URLs. Goal:"
+)
+old = 'val sourceArray = json.optJSONArray("sources") ?: JSONArray()'
+new = 'val sourceArray = json.optJSONArray("sources") ?: throw IllegalArgumentException("Verified source citations are missing.")'
+if old not in s:
+    raise SystemExit("Could not locate roadmap source parsing.")
+s = s.replace(old, new)
+old = '.filter { it in verifiedUrls }\n            .distinct().take(3)'
+new = '.filter { it in verifiedUrls }\n            .distinct().take(3)\n        require(sources.isNotEmpty()) { "Roadmap must cite at least one verified web source. Please retry." }'
+if old not in s:
+    raise SystemExit("Could not locate verified source filtering.")
+s = s.replace(old, new)
+service.write_text(s)
+
+test = Path("android-project/app/src/test/java/com/example/localai/RoadmapParserTest.kt")
+t = test.read_text()
+t = t.replace('"sources":[]}"""', '"sources":["https://verified.example/guide"]}"""', 1)
+t = t.replace('RoadmapParser.parseResponse("Here is the plan:\\n$json\\nDone.", "Learn Kotlin")',
+              'RoadmapParser.parseResponse("Here is the plan:\\n$json\\nDone.", "Learn Kotlin", setOf("https://verified.example/guide"))')
+t = t.replace("assertTrue(result.sources.isEmpty())", 'assertEquals(listOf("https://verified.example/guide"), result.sources)')
+if "fun rejectsRoadmapWithoutVerifiedSources()" not in t:
+    marker = "    @Test(expected = RuntimeException::class)\n    fun rejectsMalformedJson()"
+    new_test = """    @Test(expected = IllegalArgumentException::class)
+    fun rejectsRoadmapWithoutVerifiedSources() {
+        val raw = """ + '"""' + """{"summary":"x","phases":[
+          {"title":"A","duration":"1d","steps":["one","two","three"],"quest":"q"},
+          {"title":"B","duration":"1d","steps":["one","two","three"],"quest":"q"},
+          {"title":"C","duration":"1d","steps":["one","two","three"],"quest":"q"}
+        ],"sources":[]}""" + '"""' + """
+        RoadmapParser.parseResponse(raw, "goal", setOf("https://verified.example/page"))
+    }
+
+"""
+    if t.count(marker) != 1:
+        raise SystemExit("Could not locate roadmap parser test insertion point.")
+    t = t.replace(marker, new_test + marker, 1)
+test.write_text(t)
+print("Roadmap parser now rejects uncited output and tests verified source citations.")
