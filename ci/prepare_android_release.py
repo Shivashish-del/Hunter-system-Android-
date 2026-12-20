@@ -499,7 +499,7 @@ if 'put("sPlusEarnedDate"' not in v:
     marker = '            put("hapticEnabled", _hapticEnabled.value)'
     if v.count(marker) != 1:
         raise SystemExit("Could not locate preferences JSON export insertion point.")
-    v = v.replace(marker, marker + '\\n            put("sPlusEarnedDate", prefs.getString("s_plus_earned_date", ""))', 1)
+    v = v.replace(marker, marker + chr(10) + '            put("sPlusEarnedDate", prefs.getString("s_plus_earned_date", ""))', 1)
 if 'p.has("sPlusEarnedDate")' not in v:
     marker = '            if (p.has("hunterName")) setHunterName(p.getString("hunterName"))'
     restore = '''            if (p.has("sPlusEarnedDate")) {
