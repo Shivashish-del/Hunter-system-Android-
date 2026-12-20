@@ -181,9 +181,9 @@ def validate(answer, source_urls):
         steps = re.findall(r"(?m)^[ \t]{0,2}(?:[-*]\s+|\d+[.)]\s+)", block)
         if not 3 <= len(steps) <= 6:
             return False, f"PHASE {numbers[index]} has {len(steps)} top-level steps; expected 3-6"
-        if not re.search(r"(?im)^[ \t]*MILESTONE\s*:", block):
+        if not re.search(r"(?im)^[ \t]*MILESTONE\s*:\s*\S", block):
             return False, f"PHASE {numbers[index]} omitted its MILESTONE"
-        if not re.search(r"(?im)^[ \t]*QUEST\s*:", block):
+        if not re.search(r"(?im)^[ \t]*QUEST\s*:\s*\S", block):
             return False, f"PHASE {numbers[index]} omitted its QUEST"
     if not re.search(r"(?i)QUEST\s*[:\n]", answer):
         return False, "Qwen roadmap omitted the practical QUEST"
