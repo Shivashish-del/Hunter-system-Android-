@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feature/local-ai-roadmap
+      - fix/ai-background-inference
 
 permissions:
   contents: write
@@ -111,6 +112,76 @@ jobs:
           if count != 1:
               raise SystemExit("Expected original llama.cpp batch configuration not found exactly once; refusing unsafe patch.")
           native.write_text(s)
+
+          # Keep the native model alive across Compose tab navigation. Previously
+          # the screen's DisposableEffect unloaded llama.cpp while a cancelled
+          # screen coroutine could still be inside synchronous JNI inference.
+          screen = Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+          s = screen.read_text()
+          old = "val engine = remember { runCatching { LocalAiEngine(context) }.getOrNull() }"
+          if s.count(old) != 1: raise SystemExit("AI engine construction point not found exactly once.")
+          s = s.replace(old, "val engine = remember { runCatching { LocalAiEngine.shared(context) }.getOrNull() }")
+          old = "    DisposableEffect(engine) { onDispose { engine?.close() } }"
+          if s.count(old) != 1: raise SystemExit("Screen-scoped native engine disposal point not found exactly once.")
+          s = s.replace(old, "    // Native model is application-scoped; tab changes must not unload it.")
+          old = """            try {
+                status = "Installing bundled Qwen GGUF into private app storage…"
+                engine.ensureBundledModel()
+                status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
+                engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
+                status = "Testing local Qwen inference…"
+                check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
+                loaded = true"""
+          new = """            try {
+                if (!engine.isLoaded()) {
+                    status = "Installing bundled Qwen GGUF into private app storage…"
+                    engine.ensureBundledModel()
+                    status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
+                    engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
+                    status = "Testing local Qwen inference…"
+                    check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
+                }
+                loaded = true"""
+          if s.count(old) != 1: raise SystemExit("AI startup block not found exactly once.")
+          screen.write_text(s.replace(old, new))
+
+          engine_file = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+          s = engine_file.read_text()
+          old = "    override fun close() { synchronized(lock) { native.close() } }\n}"
+          new = """    suspend fun isLoaded(): Boolean = withContext(Dispatchers.IO) {
+        synchronized(lock) { native.isLoaded }
+    }
+
+    override fun close() { synchronized(lock) { native.close() } }
+
+    companion object {
+        @Volatile private var sharedInstance: LocalAiEngine? = null
+        fun shared(context: Context): LocalAiEngine =
+            sharedInstance ?: synchronized(this) {
+                sharedInstance ?: LocalAiEngine(context.applicationContext).also { sharedInstance = it }
+            }
+    }
+}"""
+          if s.count(old) != 1: raise SystemExit("LocalAiEngine class closing block not found exactly once.")
+          engine_file.write_text(s.replace(old, new))
+
+          native_file = Path("android-project/app/src/main/java/com/example/localai/NativeLlama.kt")
+          s = native_file.read_text()
+          old = "    @Synchronized\n    fun load("
+          new = "    val isLoaded: Boolean @Synchronized get() = handle != 0L\n\n    @Synchronized\n    fun load("
+          if s.count(old) != 1: raise SystemExit("NativeLlama load method not found exactly once.")
+          native_file.write_text(s.replace(old, new))
+
+          # Reduce serial CPU work on the 0.5B model while preserving the
+          # required research and the minimum valid three-phase roadmap.
+          roadmap = Path("android-project/app/src/main/java/com/example/localai/RoadmapService.kt")
+          s = roadmap.read_text()
+          s = s.replace("research.search(cleanGoal, limit = 3).take(3)", "research.search(cleanGoal, limit = 2).take(2)")
+          s = s.replace("source.excerpt.take(600)", "source.excerpt.take(350)")
+          s = s.replace("exactly 3 to 6 phases; each phase has 3 to 6 actionable steps", "exactly 3 phases; each phase has exactly 3 concise actionable steps")
+          s = s.replace("maxTokens = 420", "maxTokens = 320")
+          s = s.replace("maxTokens = 460", "maxTokens = 360")
+          roadmap.write_text(s)
           PY
           test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
           test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
