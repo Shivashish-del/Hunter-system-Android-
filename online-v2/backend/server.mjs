@@ -3,7 +3,9 @@ import { initializeApp, applicationDefault } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { system, moderationDecision, validateHistory, parseReply } from "./policy.mjs";
 
-const key = process.env.HUNTER_AI_API_KEY;
+const legacyKey = process.env.HUNTER_AI_API_KEY;
+const geminiKey = process.env.HUNTER_GEMINI_API_KEY;
+const groqKey = process.env.HUNTER_GROQ_API_KEY;
 const projectId = process.env.FIREBASE_PROJECT_ID;
 function apiRoot(value, fallback, name) {
   const parsed = new URL(value || fallback);
@@ -13,13 +15,33 @@ function apiRoot(value, fallback, name) {
   if (parsed.username || parsed.password || parsed.search || parsed.hash) throw Error(name + " must be a clean API root URL");
   return parsed.toString().replace(/\/+$/, "");
 }
-const apiBase = apiRoot(process.env.HUNTER_AI_API_BASE_URL, "https://api.openai.com/v1", "HUNTER_AI_API_BASE_URL");
-const moderationKey = process.env.HUNTER_MODERATION_API_KEY || key;
-const moderationBase = apiRoot(process.env.HUNTER_MODERATION_API_BASE_URL, apiBase, "HUNTER_MODERATION_API_BASE_URL");
-if (!key || !projectId) throw Error("HUNTER_AI_API_KEY and FIREBASE_PROJECT_ID are required");
-if (!moderationKey) throw Error("HUNTER_MODERATION_API_KEY is required");
+const legacyBase = apiRoot(process.env.HUNTER_AI_API_BASE_URL, "https://api.openai.com/v1", "HUNTER_AI_API_BASE_URL");
+const moderationKey = process.env.HUNTER_MODERATION_API_KEY || legacyKey;
+const moderationBase = apiRoot(process.env.HUNTER_MODERATION_API_BASE_URL, legacyBase, "HUNTER_MODERATION_API_BASE_URL");
+if (!projectId) throw Error("FIREBASE_PROJECT_ID is required");
+if (!moderationKey) throw Error("HUNTER_MODERATION_API_KEY (or legacy HUNTER_AI_API_KEY) is required");
+const providers = [
+  ...(geminiKey && process.env.HUNTER_GEMINI_MODEL ? [{
+    name: "gemini",
+    base: apiRoot(process.env.HUNTER_GEMINI_API_BASE_URL, "https://generativelanguage.googleapis.com/v1beta/openai", "HUNTER_GEMINI_API_BASE_URL"),
+    secret: geminiKey,
+    model: process.env.HUNTER_GEMINI_MODEL
+  }] : []),
+  ...(groqKey && process.env.HUNTER_GROQ_MODEL ? [{
+    name: "groq",
+    base: apiRoot(process.env.HUNTER_GROQ_API_BASE_URL, "https://api.groq.com/openai/v1", "HUNTER_GROQ_API_BASE_URL"),
+    secret: groqKey,
+    model: process.env.HUNTER_GROQ_MODEL
+  }] : []),
+  ...(legacyKey && process.env.HUNTER_MODEL ? [{
+    name: "legacy",
+    base: legacyBase,
+    secret: legacyKey,
+    model: process.env.HUNTER_MODEL
+  }] : [])
+];
+if (!providers.length) throw Error("Configure HUNTER_GEMINI_MODEL and HUNTER_GEMINI_API_KEY, plus optional Groq fallback secrets");
 initializeApp({ credential: applicationDefault(), projectId });
-const model = process.env.HUNTER_MODEL || "gpt-5-mini";
 const dailyCap = Math.max(1, Math.min(10000, Number(process.env.DAILY_REQUEST_CAP) || 250));
 const perUserCap = Math.max(1, Math.min(500, Number(process.env.USER_DAILY_CAP) || 30));
 let day = "", used = 0, perUser = new Map(), concurrent = 0;
@@ -30,7 +52,7 @@ function reserve(uid) {
   if (used >= dailyCap || n >= perUserCap || concurrent >= 4) return false;
   used++; perUser.set(uid, n + 1); concurrent++; return true;
 }
-async function api(path, body, { base = apiBase, secret = key } = {}) {
+async function api(path, body, { base = moderationBase, secret = moderationKey } = {}) {
   const r = await fetch(base + "/" + path, {
     method: "POST",
     headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
@@ -39,6 +61,39 @@ async function api(path, body, { base = apiBase, secret = key } = {}) {
   });
   if (!r.ok) throw Error("Upstream failed");
   return await r.json();
+}
+async function chatCompletion(messages) {
+  let lastError;
+  for (const provider of providers) {
+    try {
+      const response = await fetch(provider.base + "/chat/completions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + provider.secret, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: provider.model,
+          messages: [{ role: "system", content: system }, ...messages],
+          response_format: { type: "json_object" },
+          max_tokens: 700
+        }),
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!response.ok) {
+        const error = new Error("AI provider rejected request");
+        error.status = response.status;
+        // Only fail over for transient capacity/service errors, never auth or invalid requests.
+        if (![408, 429, 500, 502, 503, 504].includes(response.status)) throw error;
+        lastError = error;
+        continue;
+      }
+      const data = await response.json();
+      const answer = parseReply(data.choices?.[0]?.message?.content);
+      return { answer, provider: provider.name };
+    } catch (error) {
+      if (error.status && ![408, 429, 500, 502, 503, 504].includes(error.status)) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError || new Error("No AI provider available");
 }
 async function moderate(messages) {
   const result = await api("moderations", {
@@ -75,15 +130,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const inputBlock = await moderate(messages.map(m => m.content));
     if (inputBlock) return send(res, 200, { answer: inputBlock });
-    const result = await api("chat/completions", {
-      model,
-      messages: [{ role: "system", content: system }, ...messages],
-      response_format: { type: "json_object" },
-      max_completion_tokens: 700,
-      store: false,
-      ...(model === "gpt-5-mini" ? { reasoning_effort: "minimal" } : {})
-    });
-    const answer = parseReply(result.choices?.[0]?.message?.content);
+    const { answer } = await chatCompletion(messages);
     const outputBlock = await moderate([answer]);
     return send(res, 200, { answer: outputBlock || answer });
   } catch {
