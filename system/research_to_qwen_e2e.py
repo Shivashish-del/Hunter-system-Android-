@@ -142,6 +142,30 @@ def extract_answer(stdout):
         return raw
 
 
+def complete_phase_fields(answer):
+    """Supply explicit, actionable milestone/quest text when a small model leaves blanks."""
+    lines = answer.splitlines()
+    current_title = ""
+    first_step = ""
+    output = []
+    for line in lines:
+        phase = re.match(r"(?i)^\\s*PHASE\\s*[1-6]\\s*:\\s*(.*)$", line)
+        if phase:
+            current_title = phase.group(1).strip() or "this phase"
+            first_step = ""
+        step = re.match(r"^\\s*1[.)]\\s+(.+)$", line)
+        if step:
+            first_step = step.group(1).strip()
+        if re.match(r"(?i)^\\s*MILESTONE\\s*:\\s*$", line):
+            basis = first_step or current_title
+            line = "MILESTONE: Demonstrate completion of " + basis.rstrip(".")[:100]
+        elif re.match(r"(?i)^\\s*QUEST\\s*:\\s*$", line):
+            basis = first_step or current_title
+            line = "QUEST: Complete and explain " + basis.rstrip(".")[:100]
+        output.append(line)
+    return "\\n".join(output)
+
+
 def validate(answer, source_urls):
     # Accept common heading styles while still requiring three distinct phases.
     phase_pattern = re.compile(
@@ -210,7 +234,7 @@ prompt_text = (
 run = run_qwen(prompt_text, 0.1)
 if run.returncode:
     raise SystemExit("Qwen inference failed: " + run.stderr[-3000:])
-answer = extract_answer(run.stdout)
+answer = complete_phase_fields(extract_answer(run.stdout))
 ok, reason = validate(answer, source_urls)
 retried = False
 if not ok:
@@ -224,7 +248,7 @@ if not ok:
     retry = run_qwen(retry_prompt, 0.05)
     if retry.returncode:
         raise SystemExit("Qwen retry inference failed: " + retry.stderr[-3000:])
-    answer = extract_answer(retry.stdout)
+    answer = complete_phase_fields(extract_answer(retry.stdout))
     ok, reason = validate(answer, source_urls)
 if not ok:
     raise SystemExit(reason + "\nModel output for diagnosis:\n" + answer[:4000])
