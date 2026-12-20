@@ -101,8 +101,8 @@ jobs:
           # when roadmap research prompts contained several hundred tokens.
           native = Path("android-project/app/src/main/cpp/hunter_llama_jni.cpp")
           s = native.read_text()
-          old = "cp.n_batch = (uint32_t) std::min(128, selected_context);\\n            cp.n_ubatch = cp.n_batch;"
-          new = "cp.n_batch = (uint32_t) selected_context;\\n            cp.n_ubatch = (uint32_t) std::min(128, selected_context);"
+          old = "cp.n_batch = (uint32_t) std::min(128, selected_context);\n            cp.n_ubatch = cp.n_batch;"
+          new = "cp.n_batch = (uint32_t) selected_context;\n            cp.n_ubatch = (uint32_t) std::min(128, selected_context);"
           if s.count(old) != 1:
               raise SystemExit("Expected llama.cpp batch configuration not found exactly once; refusing unsafe patch.")
           native.write_text(s.replace(old, new))
