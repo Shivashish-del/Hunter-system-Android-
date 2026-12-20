@@ -8,7 +8,7 @@ on:
       - feature/local-ai-roadmap
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -237,3 +237,20 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: Publish APK to permanent GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=hunter-system-apk
+          apk=android-project/app/build/outputs/apk/debug/app-debug.apk
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Hunter System Android APK" \
+              --notes "CI-built Hunter System APK with bundled Qwen 2.5 local AI. Build and package checks passed in GitHub Actions."
+          else
+            gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+          fi
