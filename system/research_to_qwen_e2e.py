@@ -31,13 +31,13 @@ def fetch_json(url):
 
 
 def run_qwen(prompt_text, temperature):
-    prompt = ("<|im_start|>system\nYou are Hunter AI. Follow the exact output format. "
-              "Use only supplied sources for factual claims.\n<|im_end|>\n"
-              "<|im_start|>user\n" + prompt_text +
-              "\n<|im_end|>\n<|im_start|>assistant\n")
+    # Let llama.cpp apply the GGUF's native Qwen chat template. Hand-written
+    # ChatML markers were being treated as ordinary prompt text by this CLI build.
+    prompt = ("You are Hunter AI. Follow the requested output format exactly. "
+              "Use only supplied sources for factual claims.\n\n" + prompt_text)
     return subprocess.run(
-        [str(CLI), "-m", str(MODEL), "-p", prompt, "-n", "900",
-         "--temp", str(temperature), "--no-display-prompt"],
+        [str(CLI), "-m", str(MODEL), "-cnv", "-p", prompt, "-n", "900",
+         "--temp", str(temperature), "--no-display-prompt", "--simple-io"],
         text=True, capture_output=True, timeout=360
     )
 
