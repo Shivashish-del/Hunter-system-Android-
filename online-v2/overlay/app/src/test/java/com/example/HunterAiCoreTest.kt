@@ -61,4 +61,29 @@ class HunterAiCoreTest {
         val prompt=ChatPrompt.build("Explain mitosis",listOf("YOU" to "Explain mitosis"),false,"qwen",true)
         assertTrue(prompt.contains("at most two short sentences"))
     }
+    @Test fun researchCacheExpiresEntries() {
+        val cache = com.example.localai.ResearchCache(ttlMillis = 100L, maxEntries = 2)
+        cache.put("topic", "evidence" to "https://example.org/source", 10L)
+        assertEquals("evidence" to "https://example.org/source", cache.get("topic", 109L))
+        assertNull(cache.get("topic", 110L))
+    }
+
+    @Test fun researchCacheEvictsLeastRecentlyUsedEntry() {
+        val cache = com.example.localai.ResearchCache(ttlMillis = 1000L, maxEntries = 2)
+        cache.put("one", "a" to "https://example.org/a", 1L)
+        cache.put("two", "b" to "https://example.org/b", 2L)
+        assertNotNull(cache.get("one", 3L))
+        cache.put("three", "c" to "https://example.org/c", 4L)
+        assertNull(cache.get("two", 5L))
+        assertNotNull(cache.get("one", 5L))
+        assertNotNull(cache.get("three", 5L))
+    }
+
+    @Test fun researchCacheClearsExplicitly() {
+        val cache = com.example.localai.ResearchCache()
+        cache.put("topic", "evidence" to "https://example.org/source", 1L)
+        cache.clear()
+        assertNull(cache.get("topic", 2L))
+    }
+
 }
