@@ -117,7 +117,7 @@ fun HunterAiScreen(){
             Text("Wi-Fi only")
             Switch(checked=wifiOnly,onCheckedChange={wifiOnly=it;aiPrefs.edit().putBoolean("wifi_only",it).apply()},enabled=!busy)
         }
-        if(onlineResearch&&!systemMode) Text("Research uses Wikipedia with Wikidata cross-references, or Crossref publication metadata. Source links are restricted to trusted HTTPS providers.",style=MaterialTheme.typography.bodySmall)
+        if(onlineResearch&&!systemMode) Text("Research combines Wikipedia, Wikidata and OpenAlex; scholarly searches also consult Crossref. Abstracts and publication metadata are labelled separately, with trusted source links.",style=MaterialTheme.typography.bodySmall)
         if(!systemMode) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text("Fast replies")
             Switch(checked=fastReplies,onCheckedChange={fastReplies=it;aiPrefs.edit().putBoolean("fast_replies",it).apply()},enabled=!busy)
