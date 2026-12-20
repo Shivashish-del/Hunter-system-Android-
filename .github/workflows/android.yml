@@ -101,11 +101,16 @@ jobs:
           # when roadmap research prompts contained several hundred tokens.
           native = Path("android-project/app/src/main/cpp/hunter_llama_jni.cpp")
           s = native.read_text()
-          old = "cp.n_batch = (uint32_t) std::min(128, selected_context);\n            cp.n_ubatch = cp.n_batch;"
-          new = "cp.n_batch = (uint32_t) selected_context;\n            cp.n_ubatch = (uint32_t) std::min(128, selected_context);"
-          if s.count(old) != 1:
-              raise SystemExit("Expected llama.cpp batch configuration not found exactly once; refusing unsafe patch.")
-          native.write_text(s.replace(old, new))
+          import re
+          s, count = re.subn(
+              r"cp\.n_batch\s*=\s*\(uint32_t\)\s*std::min\(128,\s*selected_context\);\s*cp\.n_ubatch\s*=\s*cp\.n_batch;",
+              "cp.n_batch = (uint32_t) selected_context;\\n            cp.n_ubatch = (uint32_t) std::min(128, selected_context);",
+              s,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Expected original llama.cpp batch configuration not found exactly once; refusing unsafe patch.")
+          native.write_text(s)
           PY
           test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
           test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
