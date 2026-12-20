@@ -22,20 +22,59 @@ CASES = [
     "I read that the Moon makes its own light. Is that correct?",
 ]
 
-results = []
-for question in CASES:
-    prompt = ("<|im_start|>system\nYou are Hunter AI. Answer clearly in English with correct facts. "
-              "Check arithmetic and units. Admit uncertainty. Keep answers brief."
-              "<|im_end|>\n<|im_start|>user\n" + question +
-              "<|im_end|>\n<|im_start|>assistant\n")
-    completed = subprocess.run([str(CLI), "-m", str(MODEL), "-p", prompt,
-                                "-n", "80", "--temp", "0.05", "--no-display-prompt"],
-                               text=True, capture_output=True, timeout=120)
-    if completed.returncode:
-        raise SystemExit(completed.stderr[-2000:])
-    raw = completed.stdout
-    answer = raw.rsplit("<|im_start|>assistant\n", 1)[-1].split("[ Prompt:", 1)[0].strip()
-    print("QUESTION:", question)
-    print("ANSWER:", answer[:1500], "\n")
-    results.append({"question": question, "answer": answer})
-OUTPUT.write_text(json.dumps(results, indent=2), encoding="utf-8")
+SERVER = CLI.with_name("llama-server")
+if not MODEL.is_file() or not SERVER.is_file():
+    raise SystemExit("Pinned model or llama-server is missing")
+
+server = subprocess.Popen(
+    [str(SERVER), "-m", str(MODEL), "--host", "127.0.0.1",
+     "--port", "18081", "--ctx-size", "4096", "--threads", "2",
+     "--n-gpu-layers", "0"],
+    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True
+)
+try:
+    import time
+    for _ in range(180):
+        if server.poll() is not None:
+            raise SystemExit("llama-server exited: " + server.stderr.read()[-2000:])
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:18081/health", timeout=2) as r:
+                if r.status == 200:
+                    break
+        except Exception:
+            time.sleep(1)
+    else:
+        raise SystemExit("llama-server health check timed out")
+
+    results = []
+    for question in CASES:
+        payload = {
+            "messages": [
+                {"role": "system", "content":
+                 "You are Hunter AI. Answer clearly in English with correct facts. "
+                 "Check arithmetic and units. Admit uncertainty. Keep answers brief."},
+                {"role": "user", "content": question}
+            ],
+            "temperature": 0.05,
+            "max_tokens": 100,
+            "stream": False
+        }
+        req = urllib.request.Request(
+            "http://127.0.0.1:18081/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=180) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        answer = data["choices"][0]["message"]["content"].strip()
+        print("QUESTION:", question)
+        print("ANSWER:", answer[:1500], "\\n")
+        results.append({"question": question, "answer": answer})
+    OUTPUT.write_text(json.dumps(results, indent=2), encoding="utf-8")
+finally:
+    server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
