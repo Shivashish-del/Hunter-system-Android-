@@ -84,9 +84,53 @@ object CompactAi {
                         links.add("https://en.wikipedia.org/?curid="+id)
                     }
                 }
-                if(excerpts.isEmpty())null else Pair(excerpts.joinToString("\n\n"),links.joinToString("\n")).also{researchCache.put(question,it,now)}
+                if(excerpts.isEmpty())null else {
+                    val wikidata=wikidataSearch(question)
+                    val combinedText=excerpts.joinToString("\n\n")+
+                        (wikidata?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")
+                    val combinedLinks=(links+wikidata?.second.orEmpty().lineSequence().filter{it.isNotBlank()}.toList()).distinct()
+                    Pair(combinedText,combinedLinks.joinToString("\n")).also{researchCache.put(question,it,now)}
+                }
             } catch(e:CancellationException){throw e} catch(e:Exception){null} finally {connection.disconnect()}
         }
+    }
+
+    /** Wikidata adds structured entity metadata for disambiguation, not independent proof. */
+    private fun wikidataSearch(query:String):Pair<String,String>? {
+        val connection=try {
+            val encoded=java.net.URLEncoder.encode(query,"UTF-8")
+            java.net.URL("https://www.wikidata.org/w/api.php?action=wbsearchentities&search="+encoded+"&language=en&limit=3&format=json").openConnection() as javax.net.ssl.HttpsURLConnection
+        } catch(e:Exception){return null}
+        try {
+            connection.instanceFollowRedirects=false
+            connection.connectTimeout=5000
+            connection.readTimeout=5000
+            connection.setRequestProperty("User-Agent","HunterAndroid/1.0 (https://github.com/Shivashish-del/Hunter-system-Android-)")
+            if(connection.responseCode!=200)return null
+            val bytes=java.io.ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer=ByteArray(2048)
+                while(true){
+                    val n=input.read(buffer)
+                    if(n<0)break
+                    if(bytes.size()+n>16384)return null
+                    bytes.write(buffer,0,n)
+                }
+            }
+            val items=org.json.JSONObject(bytes.toString("UTF-8")).optJSONArray("search")?:return null
+            val excerpts=mutableListOf<String>()
+            val links=mutableListOf<String>()
+            for(i in 0 until minOf(items.length(),3)){
+                val item=items.optJSONObject(i)?:continue
+                val id=item.optString("id")
+                val label=item.optString("label").replace('<',' ').replace('>',' ').take(120)
+                val description=item.optString("description").replace('<',' ').replace('>',' ').take(240)
+                if(!Regex("Q[0-9]+").matches(id)||label.isBlank()||description.isBlank())continue
+                excerpts.add("Structured entity metadata (Wikidata; for disambiguation, not independent proof): "+label+" — "+description)
+                links.add("https://www.wikidata.org/wiki/"+id)
+            }
+            if(links.isEmpty())null else Pair(excerpts.joinToString("\n"),links.joinToString("\n"))
+        } catch(e:Exception){null} finally {connection.disconnect()}
     }
     private fun scholarlySearch(query:String):Pair<String,String>? {
         val connection=try {
