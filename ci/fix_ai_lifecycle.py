@@ -51,46 +51,6 @@ roadmap.write_text(s)
 print("Patched application-scoped native inference lifecycle and compact roadmap generation.")
 
 
-# Speed up research by fetching the two selected source pages concurrently.
-web = root / "localai/WebResearchService.kt"
-w = web.read_text()
-for imp in ["import kotlinx.coroutines.async", "import kotlinx.coroutines.awaitAll", "import kotlinx.coroutines.coroutineScope"]:
-    if imp not in w:
-        w = w.replace("import kotlinx.coroutines.CancellationException",
-                      "import kotlinx.coroutines.CancellationException\\n" + imp, 1)
-old = """            val results = mutableListOf<ResearchSource>()
-            val matches = anchors.findAll(html).take(limit.coerceIn(1, 3)).toList()
-            for ((index, match) in matches.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                val tag = hrefs.findAll(html).elementAtOrNull(index)?.groupValues?.getOrNull(1).orEmpty()
-                val rawHref = Regex("(?is)href=[\\\"']([^\\\"']+)").find(tag)?.groupValues?.get(1).orEmpty()
-                val resolved = resolveResultUrl(rawHref) ?: continue
-                val title = cleanText(match.groupValues[1]).take(180).ifBlank { resolved }
-                val excerpt = runCatching { cleanText(fetch(resolved, 700_000)).take(1600) }.getOrDefault("")
-                if (excerpt.isNotBlank()) results += ResearchSource(title, resolved, excerpt)
-            }
-            results"""
-new = """            val matches = anchors.findAll(html).take(limit.coerceIn(1, 2)).toList()
-            val tags = hrefs.findAll(html).toList()
-            coroutineScope {
-                matches.mapIndexed { index, match ->
-                    async {
-                        currentCoroutineContext().ensureActive()
-                        val tag = tags.getOrNull(index)?.groupValues?.getOrNull(1).orEmpty()
-                        val rawHref = Regex("(?is)href=[\\\"']([^\\\"']+)").find(tag)?.groupValues?.get(1).orEmpty()
-                        val resolved = resolveResultUrl(rawHref) ?: return@async null
-                        val title = cleanText(match.groupValues[1]).take(180).ifBlank { resolved }
-                        val excerpt = runCatching { cleanText(fetch(resolved, 420_000)).take(900) }.getOrDefault("")
-                        if (excerpt.isNotBlank()) ResearchSource(title, resolved, excerpt) else null
-                    }
-                }.awaitAll().filterNotNull()
-            }"""
-if old not in w:
-    raise SystemExit("Web research sequential fetch block did not match; no changes committed.")
-w = w.replace(old, new, 1)
-w = w.replace("connectTimeout = 7_000", "connectTimeout = 5_000")
-w = w.replace("readTimeout = 9_000", "readTimeout = 6_000")
-web.write_text(w)
 
 # Use a second inference thread when Android reports at least 900 MiB free.
 # Keep the one-thread fallback on genuinely constrained devices.
@@ -103,7 +63,7 @@ if old not in e:
     raise SystemExit("Native model load point did not match; refusing unsafe CPU tuning.")
 engine.write_text(e.replace(old, new, 1))
 
-# The prior debug APK was signed with a different key. Give this build a
+# The previous debug APK was signed with a different key. Give this build a
 # distinct package ID so Android can install it beside the old app safely.
 gradle = Path("android-project/app/build.gradle.kts")
 g = gradle.read_text()
@@ -115,4 +75,4 @@ elif new_id not in g:
     raise SystemExit("Unexpected applicationId; refusing to change package identity.")
 g = g.replace("versionCode = 2", "versionCode = 3", 1)
 gradle.write_text(g)
-print("Applied parallel web-source retrieval, adaptive 2-thread inference, and conflict-free package identity.")
+print("Applied adaptive 2-thread inference and conflict-free package identity.")
