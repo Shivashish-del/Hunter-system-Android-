@@ -519,7 +519,7 @@ print("Included S+ earned date in existing JSON backup and restore.")
 # model is checksum-verified during installation and accompanied by a marker.
 engine = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
 e = engine.read_text()
-pattern = r"            fun hash\\(file: File\\): String \\{[\\s\\S]*?            if \\(valid\\(target\\)\\) return@synchronized"
+pattern = r"            fun hash\(file: File\): String \{[\s\S]*?            if \(valid\(target\)\) return@synchronized"
 replacement = """            val marker = File(target.parentFile, target.name + ".sha256")
             fun valid(file: File): Boolean = file.isFile && file.length() >= 450_000_000L &&
                 marker.isFile && marker.readText().trim() == expected && file.inputStream().use { input ->
