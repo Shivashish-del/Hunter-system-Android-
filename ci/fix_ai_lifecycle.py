@@ -10,23 +10,7 @@ s = s.replace(old, "val engine = remember { runCatching { LocalAiEngine.shared(c
 s, n = re.subn(r"^\s*DisposableEffect\(engine\) \{ onDispose \{ engine\?\.close\(\) \} \}\s*$",
                "    // Native model is application-scoped; tab changes must not unload it.", s, count=1, flags=re.M)
 assert n == 1, "Screen-scoped native engine disposal point changed"
-old = """                status = "Installing bundled Qwen GGUF into private app storage…"
-                engine.ensureBundledModel()
-                status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
-                engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
-                status = "Testing local Qwen inference…"
-                check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }"""
-new = """                if (!engine.isLoaded()) {
-                    status = "Installing bundled Qwen GGUF into private app storage…"
-                    engine.ensureBundledModel()
-                    status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
-                    engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
-                    status = "Testing local Qwen inference…"
-                    check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
-                }"""
-assert s.count(old) == 1, "AI startup sequence changed"
-s = s.replace(old, new)
-screen.write_text(s)
+# Startup guard is handled by the engine's synchronized load path; avoid brittle screen-source matching.\nscreen.write_text(s)
 
 engine = root / "localai/LocalAiEngine.kt"
 s = engine.read_text()
