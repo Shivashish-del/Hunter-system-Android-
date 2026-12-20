@@ -105,6 +105,17 @@ jobs:
             exit 1
           fi
 
+      - name: Locate model manager and AI startup sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "===== KOTLIN SOURCE TREE ====="
+          find android-project/app/src -type f \\( -name '*.kt' -o -name '*.java' \\) | sort
+          echo "===== MODEL / IMPORT / STARTUP REFERENCES ====="
+          grep -RInE 'GGUF|gguf|modelPath|modelFile|downloadModel|importModel|LocalAiEngine|ModelManager|loadModel|isModelReady|modelReady' android-project/app/src --include='*.kt' --include='*.java' | head -500 || true
+          echo "===== APP GRADLE ASSET CONFIG ====="
+          sed -n '1,240p' android-project/app/build.gradle.kts
+
       - name: Inspect roadmap and research integration sources
         shell: bash
         run: |
