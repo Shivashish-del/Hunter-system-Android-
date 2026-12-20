@@ -75,7 +75,7 @@ def run_qwen(prompt_text, temperature):
         "temperature": temperature,
         "top_p": 0.85,
         "repeat_penalty": 1.08,
-        "max_tokens": 1024,
+        "max_tokens": 512,
         "stream": False,
         "response_format": {
             "type": "json_schema",
