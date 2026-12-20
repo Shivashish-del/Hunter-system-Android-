@@ -1,1 +1,3 @@
 # Hunter-system-Android-
+
+AI background lifecycle hardening is being built on this branch.
