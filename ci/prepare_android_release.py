@@ -540,7 +540,7 @@ if e.count(old) != 1:
     raise SystemExit("Could not locate bundled model checksum validation for single-pass optimization.")
 e = e.replace(old, new)
 old = 'check(temp.renameTo(target)) { "Could not activate verified model." }'
-new = old + '\\n                marker.writeText(expected)'
+new = old + chr(10) + '                marker.writeText(expected)'
 if e.count(old) != 1:
     raise SystemExit("Could not locate verified model activation point.")
 e = e.replace(old, new)
