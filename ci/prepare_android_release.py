@@ -513,3 +513,36 @@ if 'p.has("sPlusEarnedDate")' not in v:
     v = v.replace(marker, restore + marker, 1)
 vm.write_text(v)
 print("Included S+ earned date in existing JSON backup and restore.")
+
+
+# Avoid hashing the entire 469 MB model on every process restart. The app-private
+# model is checksum-verified during installation and accompanied by a marker.
+engine = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+e = engine.read_text()
+pattern = r"            fun hash\\(file: File\\): String \\{[\\s\\S]*?            if \\(valid\\(target\\)\\) return@synchronized"
+replacement = """            val marker = File(target.parentFile, target.name + ".sha256")
+            fun valid(file: File): Boolean = file.isFile && file.length() >= 450_000_000L &&
+                marker.isFile && marker.readText().trim() == expected && file.inputStream().use { input ->
+                    val magic = ByteArray(4)
+                    input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                }
+            if (valid(target)) return@synchronized"""
+e, n = re.subn(pattern, replacement, e, count=1)
+if n != 1:
+    raise SystemExit("Could not safely replace repeated full-model hash validation.")
+old = 'check(digest.digest().joinToString("") { "%02x".format(it) } == expected && valid(temp))'
+new = '''check(digest.digest().joinToString("") { "%02x".format(it) } == expected &&
+                    temp.length() >= 450_000_000L && temp.inputStream().use { input ->
+                        val magic = ByteArray(4)
+                        input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                    })'''
+if e.count(old) != 1:
+    raise SystemExit("Could not locate bundled model checksum validation for single-pass optimization.")
+e = e.replace(old, new)
+old = 'check(temp.renameTo(target)) { "Could not activate verified model." }'
+new = old + '\\n                marker.writeText(expected)'
+if e.count(old) != 1:
+    raise SystemExit("Could not locate verified model activation point.")
+e = e.replace(old, new)
+engine.write_text(e)
+print("Model installation now hashes once and uses a private verification marker on later launches.")
