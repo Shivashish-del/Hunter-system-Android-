@@ -12,6 +12,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: hunter-qwen-quality
+  cancel-in-progress: true
 jobs:
   probe:
     runs-on: ubuntu-latest
