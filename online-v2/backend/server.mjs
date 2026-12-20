@@ -2,8 +2,11 @@ import http from "node:http";
 import { initializeApp, applicationDefault } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { system, moderationDecision, validateHistory, parseReply } from "./policy.mjs";
-const key=process.env.OPENAI_API_KEY, projectId=process.env.FIREBASE_PROJECT_ID;
-if(!key||!projectId) throw Error("OPENAI_API_KEY and FIREBASE_PROJECT_ID are required");
+const key=process.env.HUNTER_AI_API_KEY, projectId=process.env.FIREBASE_PROJECT_ID;
+const apiBase=(process.env.HUNTER_AI_API_BASE_URL||"https://api.openai.com/v1").replace(/\\/$/,"");
+const moderationKey=process.env.HUNTER_MODERATION_API_KEY||key;
+const moderationBase=(process.env.HUNTER_MODERATION_API_BASE_URL||apiBase).replace(/\\/$/,"");
+if(!key||!projectId) throw Error("HUNTER_AI_API_KEY and FIREBASE_PROJECT_ID are required");
 initializeApp({credential:applicationDefault(),projectId});
 const model=process.env.HUNTER_MODEL||"gpt-5-mini";
 const dailyCap=Math.max(1,Math.min(10000,Number(process.env.DAILY_REQUEST_CAP)||250));
@@ -16,12 +19,12 @@ function reserve(uid) {
   if(used>=dailyCap||n>=perUserCap||concurrent>=4)return false;
   used++;perUser.set(uid,n+1);concurrent++;return true;
 }
-async function api(path,body) {
-  const r=await fetch("https://api.openai.com/v1/"+path,{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(18000)});
+async function api(path,body,{base=apiBase,secret=key}={}) {
+  const r=await fetch(base+"/"+path,{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(18000)});
   if(!r.ok)throw Error("Upstream failed");return await r.json();
 }
 async function moderate(messages) {
-  const result=await api("moderations",{model:"omni-moderation-latest",input:messages});
+  const result=await api("moderations",{model:process.env.HUNTER_MODERATION_MODEL||"omni-moderation-latest",input:messages},{base:moderationBase,secret:moderationKey});
   if(!Array.isArray(result.results)||result.results.length!==messages.length)throw Error("Moderation unavailable");
   for(const r of result.results){const d=moderationDecision(r);if(d)return d;}return null;
 }
