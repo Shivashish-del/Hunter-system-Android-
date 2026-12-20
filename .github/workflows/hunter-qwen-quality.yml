@@ -5,13 +5,14 @@ on:
     paths:
       - .github/workflows/hunter-qwen-quality.yml
       - system/qwen_quality_eval.py
+      - system/research_to_qwen_e2e.py
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Build pinned llama.cpp CLI
@@ -26,6 +27,8 @@ jobs:
           echo '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  /tmp/qwen.gguf' | sha256sum -c -
       - name: Run unseen answer probes
         run: python3 system/qwen_quality_eval.py /tmp/qwen.gguf /tmp/llama.cpp/build/bin/llama-cli
+      - name: Run live research to Qwen inference integration test
+        run: python3 system/research_to_qwen_e2e.py /tmp/qwen.gguf /tmp/llama.cpp/build/bin/llama-cli
       - name: Download and verify smaller SmolLM2 candidate
         run: |
           curl -L --fail --retry 2 --output /tmp/smollm.gguf 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec/SmolLM2-360M-Instruct-Q4_K_M.gguf'
@@ -39,4 +42,5 @@ jobs:
           name: Hunter-Qwen-Quality-Results
           path: |
             qwen-quality-results.json
+            research-to-qwen-results.json
             smollm-quality-results.json
