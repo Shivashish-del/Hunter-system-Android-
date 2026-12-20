@@ -38,7 +38,7 @@ for p in java.iterdir():
     if p.name not in keep:
         shutil.rmtree(p) if p.is_dir() else p.unlink()
 for p in (java/'online').iterdir():
-    if p.name!='HunterTimer.kt':p.unlink()
+    if p.name not in {'HunterTimer.kt','CloudAi.kt'}:p.unlink()
 for p in (java/'ui').iterdir():
     if p.name not in {'screens','theme'}:shutil.rmtree(p)
 for p in (java/'ui/screens').iterdir():
@@ -57,7 +57,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.example.localai.GemmaModel
 import com.example.localai.CompactAi
 import kotlinx.coroutines.*
 import com.example.system.HunterSystemScreen
@@ -66,11 +65,10 @@ import com.example.ui.theme.MyApplicationTheme
 class MainActivity:ComponentActivity(){
  override fun onStop(){super.onStop();CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{
-  LaunchedEffect(Unit){try{GemmaModel.installBundled(this@MainActivity){}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){}}
   MyApplicationTheme{var tab by remember{mutableStateOf(0)}
    Scaffold(bottomBar={NavigationBar{
     NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("S")},label={Text("System")})
-    NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("AI")},label={Text("Local AI")})
+    NavigationBarItem(selected=tab==1,onClick={tab=1},icon={Text("AI")},label={Text("Hunter AI")})
    }}){padding->Box(Modifier.padding(padding)){if(tab==0)HunterSystemScreen() else HunterAiScreen()}}
   }
  }}
@@ -82,7 +80,7 @@ class MainActivity:ComponentActivity(){
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
- <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="Hunter System Offline" android:theme="@style/Theme.MyApplication">
+ <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="Hunter System" android:theme="@style/Theme.MyApplication">
   <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
   <receiver android:name=".online.HunterTimerReceiver" android:exported="false"/>
   <receiver android:name=".system.SystemReminderReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
@@ -106,7 +104,7 @@ android {
   minSdk = 26
   targetSdk = 36
   versionCode = 1
-  versionName = "1.0-system-offline-preview"
+  versionName = "3.2-cloud-ai-preview"
   ndk { abiFilters += "arm64-v8a" }
  }
  externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
@@ -133,4 +131,4 @@ for p in tests.rglob('*.kt'):
     if p.name not in {'HunterSystemTest.kt', 'HunterAiCoreTest.kt', 'OfflineFactsTest.kt', 'QuickMathTest.kt'}:p.unlink()
 for p in java.rglob('*.kt'):
     assert 'androidx.room' not in p.read_text(),p
-print('Database-free, cloud-free offline edition prepared')
+print('Database-free cloud AI edition prepared')
