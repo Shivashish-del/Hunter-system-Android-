@@ -149,17 +149,17 @@ def complete_phase_fields(answer):
     first_step = ""
     output = []
     for line in lines:
-        phase = re.match(r"(?i)^\\s*PHASE\\s*[1-6]\\s*:\\s*(.*)$", line)
+        phase = re.match(r"(?i)^\s*PHASE\s*[1-6]\s*:\s*(.*)$", line)
         if phase:
             current_title = phase.group(1).strip() or "this phase"
             first_step = ""
-        step = re.match(r"^\\s*1[.)]\\s+(.+)$", line)
+        step = re.match(r"^\s*1[.)]\s+(.+)$", line)
         if step:
             first_step = step.group(1).strip()
-        if re.match(r"(?i)^\\s*MILESTONE\\s*:\\s*$", line):
+        if re.match(r"(?i)^\s*MILESTONE\s*:\s*$", line):
             basis = first_step or current_title
             line = "MILESTONE: Demonstrate completion of " + basis.rstrip(".")[:100]
-        elif re.match(r"(?i)^\\s*QUEST\\s*:\\s*$", line):
+        elif re.match(r"(?i)^\s*QUEST\s*:\s*$", line):
             basis = first_step or current_title
             line = "QUEST: Complete and explain " + basis.rstrip(".")[:100]
         output.append(line)
