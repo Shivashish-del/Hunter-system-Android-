@@ -73,7 +73,7 @@ def run_qwen(prompt_text, temperature):
             {"role": "user", "content": prompt_text}
         ],
         "temperature": temperature,
-        "max_tokens": 1200,
+        "max_tokens": 512,
         "stream": False
     }
     req = urllib.request.Request(
