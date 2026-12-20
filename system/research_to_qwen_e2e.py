@@ -155,13 +155,13 @@ source_urls = [item["url"] for item in sources]
 prompt_text = (
     "Write a beginner learning roadmap about " + TOPIC + ". Use the research below only "
     "for facts. Follow this exact template and do not repeat the research text. "
-    "GOAL SUMMARY: one sentence.\\n"
-    "PHASE 1:\\n1. action\\n2. action\\n3. action\\nMILESTONE: one short result\\nQUEST: one task\\n"
-    "PHASE 2:\\n1. action\\n2. action\\n3. action\\nMILESTONE: one short result\\nQUEST: one task\\n"
-    "PHASE 3:\\n1. action\\n2. action\\n3. action\\nMILESTONE: one short result\\nQUEST: one task\\n"
+    "GOAL SUMMARY: one sentence.\n"
+    "PHASE 1:\n1. action\n2. action\n3. action\nMILESTONE: one short result\nQUEST: one task\n"
+    "PHASE 2:\n1. action\n2. action\n3. action\nMILESTONE: one short result\nQUEST: one task\n"
+    "PHASE 3:\n1. action\n2. action\n3. action\nMILESTONE: one short result\nQUEST: one task\n"
     "SOURCES: copy exactly one URL from the URL list. Replace every example with useful "
-    "specific content. Keep each line short.\\nRESEARCH FACTS:\\n" + evidence +
-    "\\nURL LIST:\\n" + source_urls[0]
+    "specific content. Keep each line short.\nRESEARCH FACTS:\n" + evidence +
+    "\nURL LIST:\n" + source_urls[0]
 )
 run = run_qwen(prompt_text, 0.1)
 if run.returncode:
