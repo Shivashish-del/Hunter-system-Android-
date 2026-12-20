@@ -119,7 +119,7 @@ jobs:
           test "$(head -c 4 "$model")" = "GGUF"
           python3 ci/prepare_android_release.py
           grep -q 'ensureBundledModel' android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt
-          grep -q 'enabled=true' android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt
+          grep -q 'enabled = true' android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt
           ls -lh "$model"
 
       - name: Locate model manager and AI startup sources
