@@ -163,7 +163,7 @@ def complete_phase_fields(answer):
             basis = first_step or current_title
             line = "QUEST: Complete and explain " + basis.rstrip(".")[:100]
         output.append(line)
-    return "\\n".join(output)
+    return "\n".join(output)
 
 
 def validate(answer, source_urls):
