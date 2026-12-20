@@ -185,7 +185,7 @@ object CompactAi {
                 if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
             })
             if(roadmap && !validRoadmap(answer)){
-                val retryPrompt=prompt+"\\nSTRICT OUTPUT RETRY: The previous answer failed structural validation. Return exactly 3-6 headings named PHASE 1 through PHASE 6 as needed, each with exactly 3-6 bullet steps, a measurable milestone, one final QUEST, and a SOURCES section containing the supplied https URL. Do not omit sections."
+                val retryPrompt=prompt+"\\nSTRICT OUTPUT RETRY: Regenerate compactly. Return exactly PHASE 1:, PHASE 2:, PHASE 3:; each phase must contain exactly three numbered one-sentence steps, one MILESTONE: line, and one QUEST: line. End with SOURCES: and copy the exact supplied HTTPS URL. No nested bullets or extra numbered sections."
                 answer=clean(engine.generate(retryPrompt,outputLimit,0.05f){ partial ->
                     if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
                 })
