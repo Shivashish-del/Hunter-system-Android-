@@ -170,6 +170,26 @@ object CompactAi {
                     source.first.take(1000)+"\nSOURCE URL: "+source.second
                 ChatPrompt.systemInstruction(instruction,GemmaModel.template(context))
             } else ChatPrompt.build(topic,messages,false,GemmaModel.template(context),fast)
+            fun completePhaseFields(value:String):String {
+                var phaseTitle = "this phase"
+                var firstStep = "the phase objectives"
+                return value.lineSequence().map { line ->
+                    val phase = Regex("(?i)^\\\\s*PHASE\\\\s*[1-6]\\\\s*:\\\\s*(.*)$").find(line)
+                    if(phase != null) {
+                        phaseTitle = phase.groupValues[1].trim().ifBlank { "this phase" }
+                        firstStep = "the phase objectives"
+                    }
+                    val first = Regex("^\\\\s*1[.)]\\\\s+(.+)$").find(line)
+                    if(first != null) firstStep = first.groupValues[1].trim()
+                    when {
+                        line.trim().equals("MILESTONE:", ignoreCase=true) ->
+                            "MILESTONE: Demonstrate completion of " + firstStep.take(100)
+                        line.trim().equals("QUEST:", ignoreCase=true) ->
+                            "QUEST: Complete and explain " + firstStep.take(100)
+                        else -> line
+                    }
+                }.joinToString("\\n")
+            }
             fun validRoadmap(value:String):Boolean {
                 if(AnswerQuality.repetitive(value))return false
                 val phaseBlocks=Regex("(?im)^[ \\t]*(?:#{1,4}[ \\t]*)?(?:\\*{1,2}[ \\t]*)?PHASE[ \\t]+[1-6]\\b[^\\n]*").findAll(value).toList()
@@ -179,8 +199,8 @@ object CompactAi {
                     val block=value.substring(starts[i],starts[i+1])
                     val steps=Regex("(?m)^[ \\t]{0,2}(?:[-*]|[0-9]+[.)])[ \\t]+").findAll(block).count()
                     if(steps !in 3..6)return false
-                    if(!Regex("(?i)^\\s*MILESTONE\\s*:").containsMatchIn(block))return false
-                    if(!Regex("(?i)^\\s*QUEST\\s*:").containsMatchIn(block))return false
+                    if(!Regex("(?im)^\\s*MILESTONE\\s*:\\s*\\S").containsMatchIn(block))return false
+                    if(!Regex("(?im)^\\s*QUEST\\s*:\\s*\\S").containsMatchIn(block))return false
                 }
                 return value.contains("QUEST",ignoreCase=true) &&
                     Regex("(?i)SOURCES\\s*[:\\n]").containsMatchIn(value) &&
@@ -189,12 +209,14 @@ object CompactAi {
             var answer=clean(engine.generate(prompt,outputLimit,if(roadmap)0.15f else 0.05f){ partial ->
                 if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
             })
+            if(roadmap) answer=completePhaseFields(answer)
             if(roadmap && !validRoadmap(answer)){
                 val retryPrompt=prompt+"\nSTRICT OUTPUT RETRY: Regenerate compactly. Return exactly PHASE 1:, PHASE 2:, PHASE 3:; each phase must contain exactly three short numbered steps (under 12 words each), one MILESTONE: line, and one QUEST: line (each under 12 words). End with SOURCES: and copy the exact supplied HTTPS URL. No nested bullets or extra numbered sections."
                 answer=clean(engine.generate(retryPrompt,outputLimit,0.05f){ partial ->
                     if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
                 })
             }
+            if(roadmap) answer=completePhaseFields(answer)
             if(roadmap && !validRoadmap(answer))
                 "Roadmap generation failed structural validation. Please retry with a more specific goal or a stronger research source."
             else if(AnswerQuality.repetitive(answer)) AnswerQuality.fallback
