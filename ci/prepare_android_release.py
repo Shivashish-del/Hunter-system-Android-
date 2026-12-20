@@ -93,3 +93,39 @@ s=s.replace('''status = if (count > 0) "Roadmap generated locally using $count v
 s=s.replace("enabled = !busy", "enabled = true")
 p.write_text(s)
 print("Applied bundled-model auto-install, goal keyboard, startup self-test and mandatory research UI changes.")
+
+
+# The UI source above is rewritten in this preparation step, so lifecycle fixes
+# must be applied here (after that rewrite), not only in the earlier overlay step.
+screen = Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+s = screen.read_text()
+old = "val engine = remember { runCatching { LocalAiEngine(context) }.getOrNull() }"
+new = "val engine = remember { runCatching { LocalAiEngine.shared(context) }.getOrNull() }"
+if s.count(old) != 1:
+    raise SystemExit("Expected one screen-scoped engine construction; cannot safely apply shared engine fix.")
+s = s.replace(old, new)
+s = s.replace("import androidx.compose.runtime.DisposableEffect\n", "")
+old = "    DisposableEffect(engine) { onDispose { engine?.close() } }"
+if s.count(old) != 1:
+    raise SystemExit("Expected screen disposal hook not found; refusing to leave native model lifecycle ambiguous.")
+s = s.replace(old, "    // The native engine is application-scoped and remains loaded across tab changes.")
+screen.write_text(s)
+
+engine = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+s = engine.read_text()
+old = "            native.load(expectedModelFile.absolutePath, contextTokens, threads)"
+new = "            if (!native.isLoaded) native.load(expectedModelFile.absolutePath, contextTokens, threads)"
+if s.count(old) != 1:
+    raise SystemExit("Expected one native load call in LocalAiEngine; cannot safely add idempotent loading.")
+s = s.replace(old, new)
+engine.write_text(s)
+
+# Fail the build if the tab-lifecycle or editable-goal regression returns.
+screen_text = screen.read_text()
+if "LocalAiEngine.shared(context)" not in screen_text or "DisposableEffect(engine)" in screen_text:
+    raise SystemExit("Application-scoped AI lifecycle verification failed.")
+if "value = goal" not in screen_text or "enabled = true" not in screen_text:
+    raise SystemExit("Goal editor must remain enabled while AI starts.")
+if "service.generate(goal, true)" not in screen_text:
+    raise SystemExit("Mandatory internet research must remain enabled for roadmap generation.")
+print("Verified application-scoped AI lifecycle, persistent model load, editable goal input and mandatory web research.")
