@@ -102,8 +102,8 @@ fun HunterAiScreen(){
         scroll.animateScrollTo(scroll.maxValue)
     }
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
-        Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
+        Text("Hunter AI",style=MaterialTheme.typography.headlineSmall)
+        Text("Your personal learning assistant",style=MaterialTheme.typography.bodySmall)
         if(messages.isNotEmpty()) TextButton(onClick={messages.clear();historyPrefs.edit().remove("messages").apply()},enabled=!busy){Text("Clear local chat history")}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text("System quests")
@@ -152,10 +152,24 @@ fun HunterAiScreen(){
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(messages.isEmpty())Text("Ask how to master a skill, or say: Set a 25-minute study timer.")
-            messages.forEach{(role,body)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(role,style=MaterialTheme.typography.labelSmall);Spacer(Modifier.height(4.dp));Text(body)}}}
+            messages.forEach{(role,body)->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=if(role=="YOU")Arrangement.End else Arrangement.Start){
+                    Card(
+                        Modifier.fillMaxWidth(0.88f),
+                        colors=CardDefaults.cardColors(containerColor=if(role=="YOU")MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    ){
+                        Column(Modifier.padding(horizontal=14.dp,vertical=10.dp)){
+                            Text(if(role=="YOU")"You" else role,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(4.dp))
+                            Text(body,style=MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
         }
-        OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.fillMaxWidth(),label={Text("What do you want to become or achieve?")},enabled=!busy,singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={focusManager.clearFocus()}))
-        Button(onClick={
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.weight(1f),placeholder={Text("Message Hunter AI")},enabled=!busy,singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),keyboardActions=KeyboardActions(onSend={focusManager.clearFocus()}))
+            Button(onClick={
             val prompt=input.trim()
             if(prompt.isNotEmpty()){
                 input=""
@@ -202,7 +216,8 @@ fun HunterAiScreen(){
                     }
                 }
             }
-        },modifier=Modifier.fillMaxWidth(),enabled=!busy&&!downloading&&input.isNotBlank()){Text(if(busy)"Thinking..." else "Send")}
+            },enabled=!busy&&!downloading&&input.isNotBlank()){Text(if(busy)"…" else "↑")}
+        }
         (context as? ComponentActivity)?.let{activity->TextButton(onClick={GoalAds.privacyOptions(activity)}){Text("Ad privacy options")}}
     }
 }
