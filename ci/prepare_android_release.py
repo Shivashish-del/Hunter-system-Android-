@@ -631,3 +631,39 @@ analytics.write_text(a)
 test = Path("android-project/app/src/test/java/com/example/HunterAnalyticsAndUpgradeUnitTest.kt")
 t = test.read_text().replace("Lv. 100, 500-day streak", "Lv. 111, 500-day streak")
 test.write_text(t)
+
+
+# Keep the physical-device smoke test aligned with bundled auto-install and shared inference.
+device_test = Path("android-project/app/src/androidTest/java/com/example/localai/LocalAiDeviceSmokeTest.kt")
+device_test.write_text("""package com.example.localai
+
+import android.app.ActivityManager
+import android.os.Debug
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Run on a physical ARM64 phone; this installs the bundled GGUF and tests real local inference. */
+@RunWith(AndroidJUnit4::class)
+class LocalAiDeviceSmokeTest {
+    @Test fun bundledModelLoadsAndGeneratesFullyOffline() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val engine = LocalAiEngine.shared(context)
+        try {
+            engine.ensureBundledModel()
+            val manager = context.getSystemService(ActivityManager::class.java)
+            val info = ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(info)
+            val profile = DeviceMemoryProfile.choose(info.totalMem, manager.memoryClass, manager.isLowRamDevice)
+            engine.loadModel(profile.contextTokens, profile.threads)
+            val answer = engine.chat("Reply with the single word READY.", 12, 0.1f)
+            assertTrue("Model returned no output", answer.isNotBlank())
+            android.util.Log.i("HunterDeviceTest", "RAM=${info.totalMem / 1048576}MiB context=${profile.contextTokens} threads=${profile.threads} pss=${Debug.getPss() / 1024}MiB")
+        } finally { engine.close() }
+    }
+}
+""")
+print("Updated physical-device smoke test to use bundled model auto-install.")
