@@ -40,20 +40,18 @@ object CompactAi {
     // Fixed public knowledge endpoint; no arbitrary URLs or conversation history.
     private val retrievalMutex=Mutex()
     private var lastLookup=0L
-    private val researchCache=mutableMapOf<String,Pair<Long,Pair<String,String>>>()
+    private val researchCache=ResearchCache()
     private suspend fun lookup(question:String):Pair<String,String>?=withContext(Dispatchers.IO){
         retrievalMutex.withLock {
             val now=android.os.SystemClock.elapsedRealtime()
-            researchCache[question]?.let { (saved, result) ->
-                if(now-saved<24*60*60*1000L)return@withLock result
-            }
+            researchCache.get(question,now)?.let { return@withLock it }
             if(lastLookup!=0L && now-lastLookup<3000L)return@withLock null
             lastLookup=now
             if(question.contains('@') || Regex("[0-9]{7,}").containsMatchIn(question))return@withLock null
             val query=java.net.URLEncoder.encode(question.take(160),"UTF-8")
             // Direct public scholarly API, no owner-operated server or API key.
             if(Regex("(?i)\\b(paper|papers|doi|scholarly|journal|publication|research study)\\b").containsMatchIn(question)){
-                scholarlySearch(query)?.let{researchCache[question]=now to it;return@withLock it}
+                scholarlySearch(query)?.let{researchCache.put(question,it,now);return@withLock it}
             }
             val url=java.net.URL("https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+query+"&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exchars=650&format=json&formatversion=2")
             val connection=url.openConnection() as javax.net.ssl.HttpsURLConnection
@@ -86,7 +84,7 @@ object CompactAi {
                         links.add("https://en.wikipedia.org/?curid="+id)
                     }
                 }
-                if(excerpts.isEmpty())null else Pair(excerpts.joinToString("\n\n"),links.joinToString("\n")).also{researchCache[question]=now to it}
+                if(excerpts.isEmpty())null else Pair(excerpts.joinToString("\n\n"),links.joinToString("\n")).also{researchCache.put(question,it,now)}
             } catch(e:CancellationException){throw e} catch(e:Exception){null} finally {connection.disconnect()}
         }
     }
@@ -232,6 +230,6 @@ object CompactAi {
             clean(engine.generate(formatted,96,0.1f))
         }
     }
-    suspend fun release()=withContext(Dispatchers.IO){mutex.withLock{native?.close();native=null}}
+    suspend fun release()=withContext(Dispatchers.IO){mutex.withLock{native?.close();native=null};retrievalMutex.withLock{researchCache.clear();lastLookup=0L}}
 }
 
