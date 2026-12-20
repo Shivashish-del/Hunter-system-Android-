@@ -68,6 +68,18 @@ jobs:
             exit 1
           fi
 
+      - name: Inspect roadmap and research integration sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in \
+            android-project/app/src/main/java/com/example/localai/RoadmapService.kt \
+            android-project/app/src/main/java/com/example/localai/WebResearchService.kt \
+            android-project/app/src/main/java/com/example/localai/HunterAiScreen.kt; do
+            echo "===== SOURCE: $f ====="
+            if test -f "$f"; then sed -n '1,260p' "$f"; else echo "MISSING"; fi
+          done
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
