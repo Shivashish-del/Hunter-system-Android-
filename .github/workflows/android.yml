@@ -171,6 +171,8 @@ jobs:
           name: Hunter-System-Android-Source-Inspection
           path: |
             android-project/app/src/main/java/
+            android-project/app/src/test/java/
+            android-project/app/src/androidTest/java/
             android-project/app/src/main/cpp/
             android-project/app/build.gradle.kts
             android-project/app/src/main/AndroidManifest.xml
