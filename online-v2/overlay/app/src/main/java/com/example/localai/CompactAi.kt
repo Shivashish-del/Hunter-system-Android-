@@ -131,7 +131,7 @@ object CompactAi {
         val topic=if(research)question.substringAfter(":").trim() else question
         LocalSafety.gate(topic)?.let{return@withContext it}
         val privateLooking=Regex("(?i)\\b(i|my|me|mine|our|we)\\b").containsMatchIn(topic)
-        val evidence=if(connected(context,wifiOnly) && (roadmap || research || useInternet&&!privateLooking) && !privateLooking)lookup(topic) else null
+        val evidence=if(connected(context,wifiOnly) && (roadmap || research || useInternet&&!privateLooking) && (!privateLooking || roadmap))lookup(topic) else null
         if(roadmap && evidence==null)return@withContext "I couldn't complete the required online research. Check your connection and try again; no unaudited roadmap was generated."
         if(research && evidence==null)return@withContext "Online research unavailable. Try again with a short, non-private topic."
         if(!GemmaModel.installed(context))return@withContext "Local AI model is not ready. Please wait for model initialization or check model status."
