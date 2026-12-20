@@ -1,0 +1,95 @@
+from pathlib import Path
+p=Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+s=p.read_text()
+marker="    suspend fun loadModel(contextTokens: Int = 1024, threads: Int = 1)"
+method="""    /** Installs the APK-bundled, pinned Qwen GGUF into private storage and verifies it. */
+    suspend fun ensureBundledModel() = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            val target = expectedModelFile
+            val expected = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+            fun hash(file: File): String {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            fun valid(file: File): Boolean = file.isFile && file.length() >= 450_000_000L &&
+                hash(file) == expected && file.inputStream().use { input ->
+                    val magic = ByteArray(4)
+                    input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                }
+            if (valid(target)) return@synchronized
+            target.parentFile?.mkdirs()
+            check((target.parentFile?.usableSpace ?: 0L) >= 482_000_000L) { "Not enough free storage for bundled Qwen model." }
+            val temp = File(target.parentFile, target.name + ".installing")
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                appContext.assets.open("models/qwen2.5-0.5b-instruct-q4_k_m.gguf").buffered().use { input ->
+                    temp.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) { val n = input.read(buffer); if (n < 0) break; output.write(buffer, 0, n); digest.update(buffer, 0, n) }
+                    }
+                }
+                check(digest.digest().joinToString("") { "%02x".format(it) } == expected && valid(temp)) {
+                    "Bundled Qwen GGUF checksum or file validation failed."
+                }
+                if (target.exists()) check(target.delete()) { "Could not replace invalid model." }
+                check(temp.renameTo(target)) { "Could not activate verified model." }
+            } catch (e: Exception) { temp.delete(); throw e }
+        }
+    }
+
+"""
+if marker not in s: raise SystemExit("loadModel marker not found")
+if "ensureBundledModel()" not in s: s=s.replace(marker,method+marker)
+p.write_text(s)
+
+p=Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+s=p.read_text()
+old='LaunchedEffect(engine) { if (engine != null && engine.isModelAvailable()) status = "Model already installed. Tap Load model." }'
+new='''LaunchedEffect(engine) {
+        if (engine != null) {
+            busy = true
+            try {
+                status = "Installing bundled Qwen GGUF into private app storage…"
+                engine.ensureBundledModel()
+                status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
+                engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
+                status = "Testing local Qwen inference…"
+                check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
+                loaded = true
+                processPssMb = Debug.getPss() / 1024L
+                status = "LOCAL AI READY — GGUF checksum verified, native engine loaded, inference self-test passed."
+            } catch (e: Exception) {
+                loaded = false
+                status = "AI STARTUP ERROR: ${e.message ?: "Unknown error"}"
+            } finally { busy = false }
+        }
+    }'''
+if old not in s: raise SystemExit("startup block not found")
+s=s.replace(old,new)
+s=s.replace('enabled = loaded && !busy && goal.trim().length >= 3','enabled = loaded && !busy && goal.trim().length >= 3')
+s=s.replace('''            enabled = loaded && !busy && goal.trim().length >= 3
+        )''','''            enabled = loaded && !busy && goal.trim().length >= 3
+        )''')
+# The goal editor must not be gated on model readiness; users can type during startup.
+s=s.replace('''            enabled = loaded && !busy
+        )''','''            enabled = !busy
+        )''')
+# Hide the obsolete manual import/download/load controls; model setup is automatic.
+s=s.replace('''                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {''','''                if (false) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {''',1)
+# Hide optional research toggle and explain mandatory research.
+s=s.replace('''        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Checkbox(checked = useInternetResearch, onCheckedChange = { useInternetResearch = it }, enabled = !busy)''','''        if (false) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Checkbox(checked = useInternetResearch, onCheckedChange = { useInternetResearch = it }, enabled = !busy)''',1)
+s=s.replace('Use optional internet research','Mandatory internet research')
+s=s.replace('If offline or blocked, generation falls back to local knowledge.','If offline or blocked, generation stops and shows an error; no unresearched roadmap is generated.')
+s=s.replace('service.generate(goal, useInternetResearch)','service.generate(goal, true)')
+s=s.replace('''status = if (count > 0) "Roadmap generated locally using $count verified web source(s)." else "Roadmap generated locally. No verified web results were available; local-knowledge fallback was used."''','''status = if (count > 0) "RESPONSE READY — generated locally using $count verified web source(s)." else "ERROR — no verified web sources; roadmap rejected."''')
+s=s.replace("enabled = !busy", "enabled = true")
+p.write_text(s)
+print("Applied bundled-model auto-install, goal keyboard, startup self-test and mandatory research UI changes.")

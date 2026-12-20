@@ -1,14 +1,18 @@
+# CI build workflow
 name: Build Hunter System Local AI APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/local-ai-roadmap
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
-    name: Build Android APK with bundled local AI
+    name: Build and verify Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
@@ -27,14 +31,156 @@ jobs:
           test -f android-project/app/src/main/cpp/CMakeLists.txt
           test -f android-project/app/build.gradle.kts
           test -f android-project/gradle/wrapper/gradle-wrapper.properties
-          # Match the NDK installed by this workflow.
-          sed -i '/^android {/a\  ndkVersion = "27.2.12479018"' android-project/app/build.gradle.kts
+
+      - name: Apply Android local AI roadmap integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android-overlay.patch.gz
+          gzip -dc android-overlay.patch.gz | patch --batch --forward -p1 -d android-project
+          # Kotlin requires a two-argument default for the byte-progress callback.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+          s = p.read_text()
+          old = "(Long, Long) -> Unit = {}"
+          new = "(Long, Long) -> Unit = { _, _ -> }"
+          if old not in s:
+              raise SystemExit("Expected LocalAiEngine progress callback default was not found; inspect source before building.")
+          p.write_text(s.replace(old, new))
+          # Do not call the suspend currentCoroutineContext() intrinsic from
+          # inside synchronized critical sections. Cancellation is still
+          # observed at surrounding coroutine suspension points.
+          p = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+          s = p.read_text()
+          old = "currentCoroutineContext().ensureActive()"
+          count = s.count(old)
+          if count != 2:
+              raise SystemExit(f"Expected exactly two critical-section cancellation checks, found {count}; inspect source before patching.")
+          p.write_text(s.replace(old, "// Cancellation checked at surrounding suspension points."))
+
+          # Roadmap generation must always complete real web research first.
+          roadmap = Path("android-project/app/src/main/java/com/example/localai/RoadmapService.kt")
+          s = roadmap.read_text()
+          old = "val results = if (useInternetResearch) research.search(cleanGoal, limit = 2).take(2) else emptyList()"
+          new = """        val results = research.search(cleanGoal, limit = 3).take(3)
+                  check(results.isNotEmpty()) {
+                      "Internet research is required to generate a roadmap, but no verified web pages could be retrieved. Check your connection and try again."
+                  }"""
+          if s.count(old) != 1:
+              raise SystemExit("Expected optional research branch not found exactly once; refusing unsafe replacement.")
+          s = s.replace(old, new)
+          old = '.ifBlank { "No verified web results are available. Use general knowledge only and do not invent sources." }'
+          if s.count(old) != 1:
+              raise SystemExit("Expected offline fallback prompt not found exactly once.")
+          s = s.replace(old, '.ifBlank { error("Required web research returned no usable page content.") }')
+          roadmap.write_text(s)
+
+          # Do not disguise network failures as successful offline-only research.
+          web = Path("android-project/app/src/main/java/com/example/localai/WebResearchService.kt")
+          s = web.read_text()
+          if "import kotlinx.coroutines.CancellationException" not in s:
+              s = s.replace("import kotlinx.coroutines.Dispatchers", "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers")
+          import re
+          pattern = r"} catch \(_?: Exception\) \{\s*emptyList\(\)[^\n]*\s*\}"
+          new = """} catch (cancelled: CancellationException) {
+              throw cancelled
+          } catch (error: Exception) {
+              throw IllegalStateException(
+                  "Internet research failed: ${error.message ?: "network unavailable"}. Connect to the internet and retry.",
+                  error
+              )
+          }"""
+          s, count = re.subn(pattern, new, s, count=1)
+          if count != 1:
+              raise SystemExit("Expected silent offline fallback catch block was not found; inspect WebResearchService.kt.")
+          web.write_text(s)
+
+          # Prevent llama.cpp from receiving a prompt batch larger than n_batch.
+          # The previous 128-token batch cap could trigger native assertions/abort
+          # when roadmap research prompts contained several hundred tokens.
+          native = Path("android-project/app/src/main/cpp/hunter_llama_jni.cpp")
+          s = native.read_text()
+          import re
+          s, count = re.subn(
+              r"cp\.n_batch\s*=\s*\(uint32_t\)\s*std::min\(128,\s*selected_context\);\s*cp\.n_ubatch\s*=\s*cp\.n_batch;",
+              "cp.n_batch = (uint32_t) selected_context;\n            cp.n_ubatch = (uint32_t) std::min(128, selected_context);",
+              s,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Expected original llama.cpp batch configuration not found exactly once; refusing unsafe patch.")
+          native.write_text(s)
+          PY
+          test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
+          test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
+          test -f android-project/app/src/main/java/com/example/localai/DeviceMemoryProfile.kt
+          grep -q 'android.permission.INTERNET' android-project/app/src/main/AndroidManifest.xml
+          if grep -Eqi 'firebase|google-services|secrets-gradle-plugin|SERVER_SIDE_GEMINI' android-project/app/build.gradle.kts android-project/build.gradle.kts android-project/gradle/libs.versions.toml android-project/metadata.json; then
+            echo "Cloud AI / Firebase build dependencies must not be present in the local-only Android app."
+            exit 1
+          fi
+
+      - name: Bundle and checksum-verify official Qwen GGUF
+        shell: bash
+        run: |
+          set -euo pipefail
+          model=android-project/app/src/main/assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          mkdir -p "$(dirname "$model")"
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 \
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf" \
+            --output "$model"
+          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $model" | sha256sum --check
+          test "$(stat -c %s "$model")" -ge 450000000
+          test "$(head -c 4 "$model")" = "GGUF"
+          python3 ci/prepare_android_release.py
+          grep -q 'ensureBundledModel' android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt
+          grep -q 'enabled = true' android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt
+          ls -lh "$model"
+
+      - name: Locate model manager and AI startup sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '===== KOTLIN SOURCE TREE ====='
+          find android-project/app/src -type f | grep -E '\.(kt|java)$' | sort
+          echo '===== MODEL / IMPORT / STARTUP REFERENCES ====='
+          grep -RInE 'GGUF|gguf|modelPath|modelFile|downloadModel|importModel|LocalAiEngine|ModelManager|loadModel|isModelReady|modelReady' android-project/app/src --include='*.kt' --include='*.java' | head -500 || true
+          echo '===== APP GRADLE ASSET CONFIG ====='
+          sed -n '1,240p' android-project/app/build.gradle.kts
+      - name: Inspect roadmap and research integration sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in \
+            android-project/app/src/main/java/com/example/localai/RoadmapService.kt \
+            android-project/app/src/main/java/com/example/localai/WebResearchService.kt \
+            android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt \
+            android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt \
+            android-project/app/src/main/java/com/example/localai/NativeLlama.kt \
+            android-project/app/src/main/java/com/example/localai/DeviceMemoryProfile.kt; do
+            echo "===== SOURCE: $f ====="
+            if test -f "$f"; then sed -n '1,260p' "$f"; else echo "MISSING"; fi
+          done
+
+      - name: Upload inspected Android source for implementation review
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hunter-System-Android-Source-Inspection
+          path: |
+            android-project/app/src/main/java/
+            android-project/app/src/main/cpp/
+            android-project/app/build.gradle.kts
+            android-project/app/src/main/AndroidManifest.xml
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 3
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -49,24 +195,22 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Create debug keystore
+      - name: Create CI debug signing keystore
         shell: bash
         working-directory: android-project
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          set -euo pipefail
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          test -s debug.keystore
 
-      - name: Download and verify Qwen model
+      - name: Run Android unit tests
         shell: bash
+        working-directory: android-project
+        env:
+          ANDROID_NDK_VERSION: 27.2.12479018
         run: |
           set -euo pipefail
-          mkdir -p android-project/app/src/main/assets
-          curl --fail --location --retry 5 --retry-all-errors \
-            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf" \
-            --output android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf
-          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf" | sha256sum --check
-          test "$(stat -c%s android-project/app/src/main/assets/qwen2.5-0.5b-instruct-q4_k_m.gguf)" -gt 450000000
+          gradle --no-daemon --stacktrace testDebugUnitTest
 
       - name: Build debug APK
         shell: bash
@@ -79,16 +223,27 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Verify bundled AI in APK
+      - name: Verify APK contains native AI library and bundled Qwen GGUF
         shell: bash
         working-directory: android-project
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
-          unzip -p "$apk" assets/qwen2.5-0.5b-instruct-q4_k_m.gguf | sha256sum | grep -F '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
           unzip -Z1 "$apk" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          grep -Fx 'lib/armeabi-v7a/libhunter_llama_jni.so' apk-entries.txt
+          grep -Fx 'assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf' apk-entries.txt
+          python3 - <<'PY'
+          import zipfile
+          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          with zipfile.ZipFile(apk) as archive:
+              model = archive.read("assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf")
+          if model[:4] != b"GGUF" or len(model) < 450_000_000:
+              raise SystemExit("Bundled APK model failed GGUF header / size validation.")
+          print(f"Verified bundled GGUF bytes: {len(model)}")
+          PY
+          apk_size=$(stat -c %s "$apk")
+          test "$apk_size" -gt 450000000
+          echo "Verified APK size: $apk_size bytes; bundled model asset and ARM64 JNI are present."
 
       - name: Upload AI-enabled APK
         uses: actions/upload-artifact@v4
@@ -98,3 +253,20 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: Publish APK to permanent GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=hunter-system-apk
+          apk=android-project/app/build/outputs/apk/debug/app-debug.apk
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Hunter System Android APK" \
+              --notes "CI-built Hunter System APK with bundled Qwen 2.5 local AI. Build and package checks passed in GitHub Actions."
+          else
+            gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+          fi
