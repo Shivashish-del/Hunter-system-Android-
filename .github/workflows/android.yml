@@ -38,6 +38,17 @@ jobs:
           set -euo pipefail
           test -s android-overlay.patch.gz
           gzip -dc android-overlay.patch.gz | patch --batch --forward -p1 -d android-project
+          # Kotlin requires a two-argument default for the byte-progress callback.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+          s = p.read_text()
+          old = "(Long, Long) -> Unit = {}"
+          new = "(Long, Long) -> Unit = { _, _ -> }"
+          if old not in s:
+              raise SystemExit("Expected LocalAiEngine progress callback default was not found; inspect source before building.")
+          p.write_text(s.replace(old, new))
+          PY
           test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
           test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
           test -f android-project/app/src/main/java/com/example/localai/DeviceMemoryProfile.kt
