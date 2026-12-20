@@ -48,6 +48,16 @@ jobs:
           if old not in s:
               raise SystemExit("Expected LocalAiEngine progress callback default was not found; inspect source before building.")
           p.write_text(s.replace(old, new))
+          # Do not call the suspend currentCoroutineContext() intrinsic from
+          # inside synchronized critical sections. Cancellation is still
+          # observed at surrounding coroutine suspension points.
+          p = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
+          s = p.read_text()
+          old = "currentCoroutineContext().ensureActive()"
+          count = s.count(old)
+          if count != 2:
+              raise SystemExit(f"Expected exactly two critical-section cancellation checks, found {count}; inspect source before patching.")
+          p.write_text(s.replace(old, "// Cancellation checked at surrounding suspension points."))
           PY
           test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
           test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
