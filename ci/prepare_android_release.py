@@ -619,3 +619,15 @@ if "import com.example.data.model.RankTier" not in t:
         raise SystemExit("Could not locate test import anchor for RankTier.")
     t = t.replace(anchor, anchor + chr(10) + "import com.example.data.model.RankTier", 1)
 test.write_text(t)
+
+
+# Keep endgame descriptions aligned with the new S+ / S++ ladder.
+analytics = Path("android-project/app/src/main/java/com/example/trajectory/HunterAnalytics.kt")
+a = analytics.read_text()
+a = a.replace("Push past National Level to Level 85.", "Continue through S+ mastery toward S++ at Level 85.")
+a = a.replace("RANK (E -> NATIONAL LV 71+ -> LV 100)", "RANK (E -> S -> S+ -> S++ -> NATIONAL)")
+analytics.write_text(a)
+
+test = Path("android-project/app/src/test/java/com/example/HunterAnalyticsAndUpgradeUnitTest.kt")
+t = test.read_text().replace("Lv. 100, 500-day streak", "Lv. 111, 500-day streak")
+test.write_text(t)
