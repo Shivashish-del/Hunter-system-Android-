@@ -9,6 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -74,7 +77,7 @@ fun HunterAiScreen(){
     }
     LaunchedEffect(Unit){while(true){timer=HunterTimer.status(context);delay(1000L)}}
     LaunchedEffect(messages.size){scroll.animateScrollTo(scroll.maxValue)}
-    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxSize().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
         Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -126,7 +129,7 @@ fun HunterAiScreen(){
             if(messages.isEmpty())Text("Ask how to master a skill, or say: Set a 25-minute study timer.")
             messages.forEach{(role,body)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(role,style=MaterialTheme.typography.labelSmall);Spacer(Modifier.height(4.dp));Text(body)}}}
         }
-        OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.fillMaxWidth(),label={Text("Ask Hunter AI")},enabled=!busy)
+        OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.fillMaxWidth(),label={Text("Ask Hunter AI")},enabled=!busy,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send))
         Button(onClick={
             val prompt=input.trim()
             if(prompt.isNotEmpty()){
