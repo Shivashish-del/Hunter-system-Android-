@@ -51,7 +51,15 @@ object CompactAi {
             val query=java.net.URLEncoder.encode(question.take(160),"UTF-8")
             // Direct public scholarly API, no owner-operated server or API key.
             if(Regex("(?i)\\b(paper|papers|doi|scholarly|journal|publication|research study)\\b").containsMatchIn(question)){
-                scholarlySearch(query)?.let{researchCache.put(question,it,now);return@withLock it}
+                val crossref=scholarlySearch(query)
+                val openalex=openAlexSearch(query)
+                val textParts=listOfNotNull(crossref?.first,openalex?.first)
+                val links=ResearchSourcePolicy.verifiedUrls(listOfNotNull(crossref?.second,openalex?.second).joinToString("\n"))
+                if(textParts.isNotEmpty()&&links.isNotEmpty()){
+                    val combined=Pair(textParts.joinToString("\n\n"),links.joinToString("\n"))
+                    researchCache.put(question,combined,now)
+                    return@withLock combined
+                }
             }
             val url=java.net.URL("https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch="+query+"&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exchars=650&format=json&formatversion=2")
             val connection=url.openConnection() as javax.net.ssl.HttpsURLConnection
@@ -86,9 +94,12 @@ object CompactAi {
                 }
                 if(excerpts.isEmpty())null else {
                     val wikidata=wikidataSearch(question)
+                    val openalex=openAlexSearch(query)
                     val combinedText=excerpts.joinToString("\n\n")+
-                        (wikidata?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")
-                    val combinedLinks=(links+wikidata?.second.orEmpty().lineSequence().filter{it.isNotBlank()}.toList()).distinct()
+                        (wikidata?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")+
+                        (openalex?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")
+                    val combinedLinks=(links+wikidata?.second.orEmpty().lineSequence().filter{it.isNotBlank()}.toList()+
+                        openalex?.second.orEmpty().lineSequence().filter{it.isNotBlank()}.toList()).distinct()
                     val verifiedLinks=ResearchSourcePolicy.verifiedUrls(combinedLinks.joinToString("\n"))
                     if(verifiedLinks.isEmpty())null else Pair(combinedText,verifiedLinks.joinToString("\n")).also{researchCache.put(question,it,now)}
                 }
@@ -131,6 +142,61 @@ object CompactAi {
                 links.add("https://www.wikidata.org/wiki/"+id)
             }
             if(links.isEmpty())null else Pair(excerpts.joinToString("\n"),links.joinToString("\n"))
+        } catch(e:Exception){null} finally {connection.disconnect()}
+    }
+
+    /** OpenAlex supplies scholarly abstracts and canonical work records without an API key. */
+    private fun openAlexSearch(query:String):Pair<String,String>? {
+        val connection=try {
+            java.net.URL("https://api.openalex.org/works?search="+query+"&per-page=3&select=id,doi,title,publication_year,abstract_inverted_index").openConnection() as javax.net.ssl.HttpsURLConnection
+        } catch(e:Exception){return null}
+        try {
+            connection.instanceFollowRedirects=false
+            connection.connectTimeout=6000
+            connection.readTimeout=6000
+            connection.setRequestProperty("User-Agent","HunterAndroid/1.0 (https://github.com/Shivashish-del/Hunter-system-Android-)")
+            if(connection.responseCode!=200)return null
+            val bytes=java.io.ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer=ByteArray(4096)
+                while(true){
+                    val n=input.read(buffer)
+                    if(n<0)break
+                    if(bytes.size()+n>49152)return null
+                    bytes.write(buffer,0,n)
+                }
+            }
+            val items=org.json.JSONObject(bytes.toString("UTF-8")).optJSONArray("results")?:return null
+            val excerpts=mutableListOf<String>()
+            val links=mutableListOf<String>()
+            for(i in 0 until minOf(items.length(),3)){
+                val item=items.optJSONObject(i)?:continue
+                val id=item.optString("id")
+                if(!id.startsWith("https://openalex.org/W"))continue
+                val title=item.optString("title").replace('<',' ').replace('>',' ').take(180)
+                val index=item.optJSONObject("abstract_inverted_index")?:continue
+                val words=java.util.TreeMap<Int,String>()
+                val keys=index.keys()
+                while(keys.hasNext()){
+                    val word=keys.next().replace('<',' ').replace('>',' ').take(80)
+                    val positions=index.optJSONArray(keys.next()) 
+                }
+                val keyNames=index.keys()
+                while(keyNames.hasNext()){
+                    val word=keyNames.next()
+                    val positions=index.optJSONArray(word)?:continue
+                    for(j in 0 until positions.length()){
+                        val position=positions.optInt(j,-1)
+                        if(position>=0 && position<5000)words[position]=word.take(80)
+                    }
+                }
+                val abstractText=words.values.joinToString(" ").take(1100)
+                if(title.isBlank()||abstractText.isBlank())continue
+                excerpts.add("Scholarly abstract (OpenAlex; verify against the linked publication): "+title+" — "+abstractText)
+                links.add(id)
+            }
+            val valid=ResearchSourcePolicy.verifiedUrls(links.joinToString("\n"))
+            if(valid.isEmpty())null else Pair(excerpts.joinToString("\n\n"),valid.joinToString("\n"))
         } catch(e:Exception){null} finally {connection.disconnect()}
     }
     private fun scholarlySearch(query:String):Pair<String,String>? {
