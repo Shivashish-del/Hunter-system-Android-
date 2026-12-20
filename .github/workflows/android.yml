@@ -82,7 +82,7 @@ jobs:
           if "import kotlinx.coroutines.CancellationException" not in s:
               s = s.replace("import kotlinx.coroutines.Dispatchers", "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers")
           import re
-          pattern = r"} catch \\(_?: Exception\\) \\{\\s*emptyList\\(\\)[^\\n]*\\s*\\}"
+          pattern = r"} catch \(_?: Exception\) \{\s*emptyList\(\)[^\n]*\s*\}"
           new = """} catch (cancelled: CancellationException) {
               throw cancelled
           } catch (error: Exception) {
