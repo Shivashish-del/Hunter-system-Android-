@@ -6,6 +6,9 @@ on:
       - .github/workflows/hunter-qwen-quality.yml
       - system/qwen_quality_eval.py
       - system/research_to_qwen_e2e.py
+      - online-v2/overlay/app/src/main/java/com/example/localai/CompactAi.kt
+      - online-v2/prepare.py
+      - system/prepare.py
   workflow_dispatch:
 permissions:
   contents: read
