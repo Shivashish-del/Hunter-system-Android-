@@ -81,20 +81,20 @@ jobs:
           s = web.read_text()
           if "import kotlinx.coroutines.CancellationException" not in s:
               s = s.replace("import kotlinx.coroutines.Dispatchers", "import kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers")
-          old = """        } catch (_: Exception) {
-              emptyList() // offline / blocked search gracefully falls back to local-only planning
-          }"""
-          new = """        } catch (cancelled: CancellationException) {
+          import re
+          pattern = r"} catch \\(_?: Exception\\) \\{\\s*emptyList\\(\\)[^\\n]*\\s*\\}"
+          new = """} catch (cancelled: CancellationException) {
               throw cancelled
           } catch (error: Exception) {
               throw IllegalStateException(
-                  "Internet research failed: \${error.message ?: "network unavailable"}. Connect to the internet and retry.",
+                  "Internet research failed: ${error.message ?: "network unavailable"}. Connect to the internet and retry.",
                   error
               )
           }"""
-          if s.count(old) != 1:
-              raise SystemExit("Expected silent offline fallback in WebResearchService was not found exactly once.")
-          web.write_text(s.replace(old, new))
+          s, count = re.subn(pattern, new, s, count=1)
+          if count != 1:
+              raise SystemExit("Expected silent offline fallback catch block was not found; inspect WebResearchService.kt.")
+          web.write_text(s)
           PY
           test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
           test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
