@@ -6,6 +6,7 @@ This measures answer content on CI, not Android speed or memory.
 import json
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 MODEL = Path(sys.argv[1])
