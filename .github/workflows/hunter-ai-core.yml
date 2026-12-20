@@ -1,4 +1,5 @@
 name: Hunter AI Core Validation
+# Re-run Android validation after the Kotlin research-helper fix.
 on:
   push:
     branches: [feature/hunter-ai-core-fixes]
