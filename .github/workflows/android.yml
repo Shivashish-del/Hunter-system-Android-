@@ -215,7 +215,29 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           unzip -Z1 "$apk" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          grep -E 'assets/.*qwen2\\.5-0\\.5b-instruct-q4_k_m\\.gguf$' apk-entries.txt
+          grep -E 'assets/.*qwen2\.5-0\.5b-instruct-q4_k_m\.gguf
+          python3 - <<'PY'
+          import zipfile
+          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          with zipfile.ZipFile(apk) as archive:
+              model = archive.read("assets/models/qwen2.5-0.5b-instruct-q4_k_m.gguf")
+          if model[:4] != b"GGUF" or len(model) < 450_000_000:
+              raise SystemExit("Bundled APK model failed GGUF header / size validation.")
+          print(f"Verified bundled GGUF bytes: {len(model)}")
+          PY
+          apk_size=$(stat -c %s "$apk")
+          test "$apk_size" -gt 450000000
+          echo "Verified APK size: $apk_size bytes; bundled model asset and ARM64 JNI are present."
+
+      - name: Upload AI-enabled APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hunter-System-Local-AI-APK
+          path: android-project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+ apk-entries.txt
           python3 - <<'PY'
           import zipfile
           apk = "app/build/outputs/apk/debug/app-debug.apk"
