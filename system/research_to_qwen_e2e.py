@@ -30,23 +30,71 @@ def fetch_json(url):
         return json.loads(raw.decode("utf-8"))
 
 
+SERVER = CLI.with_name("llama-server")
+SERVER_PROCESS = None
+SERVER_URL = "http://127.0.0.1:18080"
+
+
+def ensure_server():
+    global SERVER_PROCESS
+    if not SERVER.is_file():
+        raise RuntimeError("llama-server was not built beside llama-cli")
+    if SERVER_PROCESS is None:
+        SERVER_PROCESS = subprocess.Popen(
+            [str(SERVER), "-m", str(MODEL), "--host", "127.0.0.1",
+             "--port", "18080", "--ctx-size", "4096", "--threads", "2",
+             "--n-gpu-layers", "0"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True
+        )
+    for _ in range(180):
+        if SERVER_PROCESS.poll() is not None:
+            error = SERVER_PROCESS.stderr.read()[-3000:]
+            raise RuntimeError("llama-server exited during startup: " + error)
+        try:
+            req = urllib.request.Request(SERVER_URL + "/health")
+            with urllib.request.urlopen(req, timeout=2) as response:
+                if response.status == 200:
+                    return
+        except Exception:
+            import time
+            time.sleep(1)
+    raise RuntimeError("llama-server did not become healthy within 180 seconds")
+
+
 def run_qwen(prompt_text, temperature):
-    # Let llama.cpp apply the GGUF's native Qwen chat template. Hand-written
-    # ChatML markers were being treated as ordinary prompt text by this CLI build.
-    prompt = ("You are Hunter AI. Follow the requested output format exactly. "
-              "Use only supplied sources for factual claims.\n\n" + prompt_text)
-    return subprocess.run(
-        [str(CLI), "-m", str(MODEL), "-cnv", "-p", prompt, "-n", "900",
-         "--temp", str(temperature), "--no-display-prompt", "--simple-io"],
-        text=True, capture_output=True, timeout=360
+    # The OpenAI-compatible chat endpoint applies the GGUF's native Qwen
+    # tokenizer.chat_template; no unsupported llama-cli conversation flags.
+    ensure_server()
+    payload = {
+        "messages": [
+            {"role": "system", "content":
+             "You are Hunter AI. Follow the requested output format exactly. "
+             "Use only supplied sources for factual claims."},
+            {"role": "user", "content": prompt_text}
+        ],
+        "temperature": temperature,
+        "max_tokens": 900,
+        "stream": False
+    }
+    req = urllib.request.Request(
+        SERVER_URL + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
     )
+    try:
+        with urllib.request.urlopen(req, timeout=360) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        answer = data["choices"][0]["message"]["content"].strip()
+        return subprocess.CompletedProcess(["llama-server"], 0, answer, "")
+    except Exception as exc:
+        return subprocess.CompletedProcess(
+            ["llama-server"], 1, "", "Chat completion request failed: " + str(exc)
+        )
 
 
 def extract_answer(stdout):
-    # llama.cpp versions differ in whether they echo prompt/template markers.
-    marker = "<|im_start|>assistant\n"
-    answer = stdout.rsplit(marker, 1)[-1] if marker in stdout else stdout
-    return answer.split("[ Prompt:", 1)[0].strip()
+    return stdout.strip()
 
 
 def validate(answer, source_urls):
@@ -73,8 +121,8 @@ def validate(answer, source_urls):
     return True, ""
 
 
-if not MODEL.is_file() or not CLI.is_file():
-    raise SystemExit("Pinned model or llama.cpp CLI is missing")
+if not MODEL.is_file() or not CLI.is_file() or not SERVER.is_file():
+    raise SystemExit("Pinned model or llama.cpp CLI/server is missing")
 digest = hashlib.sha256(MODEL.read_bytes()).hexdigest()
 if digest != "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db":
     raise SystemExit("Qwen model checksum mismatch")
@@ -149,3 +197,10 @@ print("Qwen generated phases: 3")
 print("Qwen cited an exact retrieved URL: yes")
 print("Format retry used:", retried)
 print(answer[:6000])
+
+if SERVER_PROCESS is not None:
+    SERVER_PROCESS.terminate()
+    try:
+        SERVER_PROCESS.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        SERVER_PROCESS.kill()
