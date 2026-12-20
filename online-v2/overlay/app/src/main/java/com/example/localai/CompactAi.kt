@@ -30,7 +30,7 @@ object CompactAi {
             val manager=context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             val memory=ActivityManager.MemoryInfo()
             manager?.getMemoryInfo(memory)
-            val contextTokens=if(memory.totalMem in 1..(3L*1024*1024*1024))1024 else 2048
+            val contextTokens=if(memory.totalMem>0L && memory.totalMem<=3L*1024*1024*1024)1024 else 2048
             engine.load(model.absolutePath,contextTokens,2)
             native=engine
             return engine
