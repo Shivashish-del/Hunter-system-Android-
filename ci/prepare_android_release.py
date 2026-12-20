@@ -136,10 +136,10 @@ print("Verified application-scoped AI lifecycle, persistent model load, editable
 gradle_file = Path("android-project/app/build.gradle.kts")
 g = gradle_file.read_text()
 import re
-g, n = re.subn(r"versionCode\\s*=\\s*1", "versionCode = 2", g, count=1)
+g, n = re.subn(r"versionCode\s*=\s*1", "versionCode = 2", g, count=1)
 if n != 1:
     raise SystemExit("Expected app versionCode 1 before upgrade bump.")
-g, n = re.subn(r'versionName\\s*=\\s*"1\\.1-local-ai"', 'versionName = "1.2-local-ai"', g, count=1)
+g, n = re.subn(r'versionName\s*=\s*"1\.1-local-ai"', 'versionName = "1.2-local-ai"', g, count=1)
 if n != 1:
     raise SystemExit("Expected app versionName 1.1-local-ai before upgrade bump.")
 gradle_file.write_text(g)
