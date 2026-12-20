@@ -100,7 +100,7 @@ def extract_answer(stdout):
 def validate(answer, source_urls):
     # Accept common heading styles while still requiring three distinct phases.
     phase_pattern = re.compile(
-        r"(?im)^[ \\t]*(?:#{1,4}[ \\t]*)?(?:\\*{1,2}[ \\t]*)?(?:PHASE[ \\t]*([1-6])\\b|([1-6])[ \\t]*[.): -][ \\t]*PHASE\\b)[^\\n]*"
+        r"(?im)^[ \t]*(?:#{1,4}[ \t]*)?(?:\*{1,2}[ \t]*)?(?:PHASE[ \t]*([1-6])\b|([1-6])[ \t]*[.): -][ \t]*PHASE\b)[^\n]*"
     )
     matches = list(phase_pattern.finditer(answer))
     numbers = [int(m.group(1) or m.group(2)) for m in matches]
@@ -109,12 +109,12 @@ def validate(answer, source_urls):
     bounds = [m.start() for m in matches] + [len(answer)]
     for index in range(len(matches)):
         block = answer[bounds[index]:bounds[index + 1]]
-        steps = re.findall(r"(?m)^[ \\t]{0,2}(?:[-*]\\s+|\\d+[.)]\\s+)", block)
+        steps = re.findall(r"(?m)^[ \t]{0,2}(?:[-*]\s+|\d+[.)]\s+)", block)
         if not 3 <= len(steps) <= 6:
             return False, f"PHASE {numbers[index]} has {len(steps)} top-level steps; expected 3-6"
-        if not re.search(r"(?im)^[ \\t]*MILESTONE\\s*:", block):
+        if not re.search(r"(?im)^[ \t]*MILESTONE\s*:", block):
             return False, f"PHASE {numbers[index]} omitted its MILESTONE"
-        if not re.search(r"(?im)^[ \\t]*QUEST\\s*:", block):
+        if not re.search(r"(?im)^[ \t]*QUEST\s*:", block):
             return False, f"PHASE {numbers[index]} omitted its QUEST"
     if not re.search(r"(?i)QUEST\s*[:\n]", answer):
         return False, "Qwen roadmap omitted the practical QUEST"
