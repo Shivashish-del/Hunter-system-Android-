@@ -120,7 +120,7 @@ object CompactAi {
             val encoded=java.net.URLEncoder.encode(query,"UTF-8")
             java.net.URL("https://www.wikidata.org/w/api.php?action=wbsearchentities&search="+encoded+"&language=en&limit=3&format=json").openConnection() as javax.net.ssl.HttpsURLConnection
         } catch(e:Exception){return null}
-        try {
+        return try {
             connection.instanceFollowRedirects=false
             connection.connectTimeout=5000
             connection.readTimeout=5000
@@ -157,7 +157,7 @@ object CompactAi {
         val connection=try {
             java.net.URL("https://api.openalex.org/works?search="+query+"&per-page=3&select=id,doi,title,publication_year,abstract_inverted_index").openConnection() as javax.net.ssl.HttpsURLConnection
         } catch(e:Exception){return null}
-        try {
+        return try {
             connection.instanceFollowRedirects=false
             connection.connectTimeout=6000
             connection.readTimeout=6000
