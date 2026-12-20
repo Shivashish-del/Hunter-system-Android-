@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 
 object CompactAi {
     private fun connected(context:Context,wifiOnly:Boolean):Boolean {
@@ -51,8 +52,11 @@ object CompactAi {
             val query=java.net.URLEncoder.encode(question.take(160),"UTF-8")
             // Direct public scholarly API, no owner-operated server or API key.
             if(Regex("(?i)\\b(paper|papers|doi|scholarly|journal|publication|research study)\\b").containsMatchIn(question)){
-                val crossref=scholarlySearch(query)
-                val openalex=openAlexSearch(query)
+                // Independent scholarly providers run concurrently to reduce research latency.
+                val crossrefTask=async(Dispatchers.IO){scholarlySearch(query)}
+                val openAlexTask=async(Dispatchers.IO){openAlexSearch(query)}
+                val crossref=crossrefTask.await()
+                val openalex=openAlexTask.await()
                 val textParts=listOfNotNull(crossref?.first,openalex?.first)
                 val links=ResearchSourcePolicy.verifiedUrls(listOfNotNull(crossref?.second,openalex?.second).joinToString("\n"))
                 if(textParts.isNotEmpty()&&links.isNotEmpty()){
@@ -93,8 +97,11 @@ object CompactAi {
                     }
                 }
                 if(excerpts.isEmpty())null else {
-                    val wikidata=wikidataSearch(question)
-                    val openalex=openAlexSearch(query)
+                    // Add complementary providers concurrently after the primary search returns.
+                    val wikidataTask=async(Dispatchers.IO){wikidataSearch(question)}
+                    val openAlexTask=async(Dispatchers.IO){openAlexSearch(query)}
+                    val wikidata=wikidataTask.await()
+                    val openalex=openAlexTask.await()
                     val combinedText=excerpts.joinToString("\n\n")+
                         (wikidata?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")+
                         (openalex?.first?.takeIf{it.isNotBlank()}?.let{"\n\n"+it}?: "")
