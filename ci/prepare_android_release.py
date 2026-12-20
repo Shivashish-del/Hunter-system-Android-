@@ -259,3 +259,20 @@ if "ADD PHASE QUESTS TO HUNTER SYSTEM" not in s:
     s = s.replace(marker, insert + marker, 1)
 screen.write_text(s)
 print("Added explicit confirmation before importing AI phase quests into Hunter System.")
+
+
+# Keep the editable goal field visible and scrollable above the on-screen keyboard.
+screen = Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+s = screen.read_text()
+if "import androidx.compose.foundation.layout.imePadding" not in s:
+    anchor = "import androidx.compose.foundation.layout.height"
+    if anchor not in s:
+        raise SystemExit("Could not locate Compose layout import anchor for IME support.")
+    s = s.replace(anchor, anchor + "\\nimport androidx.compose.foundation.layout.imePadding", 1)
+old = "Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)"
+new = "Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)"
+if old not in s:
+    raise SystemExit("Could not locate scrollable Hunter AI content modifier for keyboard inset handling.")
+s = s.replace(old, new, 1)
+screen.write_text(s)
+print("Applied IME-aware scrolling for the roadmap goal editor.")
