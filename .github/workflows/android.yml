@@ -227,7 +227,7 @@ jobs:
           ANDROID_NDK_VERSION: 27.2.12479018
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace testDebugUnitTest
+          gradle --no-daemon --stacktrace testDebugUnitTest assembleDebugAndroidTest
 
       - name: Build debug APK
         shell: bash
