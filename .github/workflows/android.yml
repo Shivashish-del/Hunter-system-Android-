@@ -58,6 +58,43 @@ jobs:
           if count != 2:
               raise SystemExit(f"Expected exactly two critical-section cancellation checks, found {count}; inspect source before patching.")
           p.write_text(s.replace(old, "// Cancellation checked at surrounding suspension points."))
+
+          # Roadmap generation must always complete real web research first.
+          roadmap = Path("android-project/app/src/main/java/com/example/localai/RoadmapService.kt")
+          s = roadmap.read_text()
+          old = "val results = if (useInternetResearch) research.search(cleanGoal, limit = 2).take(2) else emptyList()"
+          new = """val results = research.search(cleanGoal, limit = 3).take(3)
+          check(results.isNotEmpty()) {
+              "Internet research is required to generate a roadmap, but no verified web pages could be retrieved. Check your connection and try again."
+          }"""
+          if s.count(old) != 1:
+              raise SystemExit("Expected optional research branch not found exactly once; refusing unsafe replacement.")
+          s = s.replace(old, new)
+          old = '.ifBlank { "No verified web results are available. Use general knowledge only and do not invent sources." }'
+          if s.count(old) != 1:
+              raise SystemExit("Expected offline fallback prompt not found exactly once.")
+          s = s.replace(old, '.ifBlank { error("Required web research returned no usable page content.") }')
+          roadmap.write_text(s)
+
+          # Do not disguise network failures as successful offline-only research.
+          web = Path("android-project/app/src/main/java/com/example/localai/WebResearchService.kt")
+          s = web.read_text()
+          if "import kotlinx.coroutines.CancellationException" not in s:
+              s = s.replace("import kotlinx.coroutines.Dispatchers", "import kotlinx.coroutines.CancellationException\\nimport kotlinx.coroutines.Dispatchers")
+          old = """        } catch (_: Exception) {
+              emptyList() // offline / blocked search gracefully falls back to local-only planning
+          }"""
+          new = """        } catch (cancelled: CancellationException) {
+              throw cancelled
+          } catch (error: Exception) {
+              throw IllegalStateException(
+                  "Internet research failed: \${error.message ?: "network unavailable"}. Connect to the internet and retry.",
+                  error
+              )
+          }"""
+          if s.count(old) != 1:
+              raise SystemExit("Expected silent offline fallback in WebResearchService was not found exactly once.")
+          web.write_text(s.replace(old, new))
           PY
           test -f android-project/app/src/main/java/com/example/localai/RoadmapService.kt
           test -f android-project/app/src/main/java/com/example/localai/WebResearchService.kt
