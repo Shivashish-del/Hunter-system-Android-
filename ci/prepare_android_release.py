@@ -519,7 +519,12 @@ print("Included S+ earned date in existing JSON backup and restore.")
 # model is checksum-verified during installation and accompanied by a marker.
 engine = Path("android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt")
 e = engine.read_text()
-pattern = r"            fun hash\(file: File\): String \{[\s\S]*?            if \(valid\(target\)\) return@synchronized"
+start = e.find("            fun hash(file: File): String {")
+end_marker = "            if (valid(target)) return@synchronized"
+end = e.find(end_marker, start)
+if start < 0 or end < 0:
+    raise SystemExit("Could not safely locate full-model hash validation.")
+end += len(end_marker)
 replacement = """            val marker = File(target.parentFile, target.name + ".sha256")
             fun valid(file: File): Boolean = file.isFile && file.length() >= 450_000_000L &&
                 marker.isFile && marker.readText().trim() == expected && file.inputStream().use { input ->
@@ -527,9 +532,7 @@ replacement = """            val marker = File(target.parentFile, target.name + 
                     input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
                 }
             if (valid(target)) return@synchronized"""
-e, n = re.subn(pattern, replacement, e, count=1)
-if n != 1:
-    raise SystemExit("Could not safely replace repeated full-model hash validation.")
+e = e[:start] + replacement + e[end:]
 old = 'check(digest.digest().joinToString("") { "%02x".format(it) } == expected && valid(temp))'
 new = '''check(digest.digest().joinToString("") { "%02x".format(it) } == expected &&
                     temp.length() >= 450_000_000L && temp.inputStream().use { input ->
