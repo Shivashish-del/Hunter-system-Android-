@@ -70,6 +70,21 @@ class HunterSystemTest {
         assertEquals(0,GameEngine.streak(s,date.plusDays(2)))
     }
     @Test fun skillPrerequisiteAndBalanceEnforced(){val s=HunterState();assertEquals(s,GameEngine.buy(s,"Focus II",true));assertEquals(s,GameEngine.buy(s,"Blue badge",false))}
+    @Test fun researchSkillRequiresFirstResearchLevel(){
+        val s=HunterState()
+        assertEquals(s,GameEngine.buy(s,"Research II",true))
+    }
+    @Test fun skillBranchesUnlockAfterPrerequisitesAndBalance(){
+        var s=HunterState()
+        s=s.copy(days=listOf(DayRecord(date.toString(),quests=listOf(
+            Quest("$date:weekly","weekly","study",10,done=true,completedOn=date.toString()),
+            Quest("$date:boss","boss","study",15,done=true,completedOn=date.toString())
+        ))))
+        s=GameEngine.buy(s,"Research I",true)
+        assertTrue("Research I" in s.skills)
+        assertTrue("Research II" in GameEngine.buy(s,"Research II",true).skills)
+        assertEquals(s,GameEngine.buy(s,"Focus II",true))
+    }
     @Test fun successfulHistoryRaisesDifficulty(){
         var s=HunterState()
         repeat(3){i->val day=date.plusDays(i.toLong());s=GameEngine.today(s,day);GameEngine.active(s,day).filter{it.period=="daily"}.forEach{s=GameEngine.finish(s,it.id,day)}}
