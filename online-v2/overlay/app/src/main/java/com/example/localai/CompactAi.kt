@@ -174,12 +174,12 @@ object CompactAi {
                 var phaseTitle = "this phase"
                 var firstStep = "the phase objectives"
                 return value.lineSequence().map { line ->
-                    val phase = Regex("(?i)^\\\\s*PHASE\\\\s*[1-6]\\\\s*:\\\\s*(.*)$").find(line)
+                    val phase = Regex("(?i)^\\s*PHASE\\s*[1-6]\\s*:\\s*(.*)$").find(line)
                     if(phase != null) {
                         phaseTitle = phase.groupValues[1].trim().ifBlank { "this phase" }
                         firstStep = "the phase objectives"
                     }
-                    val first = Regex("^\\\\s*1[.)]\\\\s+(.+)$").find(line)
+                    val first = Regex("^\\s*1[.)]\\s+(.+)$").find(line)
                     if(first != null) firstStep = first.groupValues[1].trim()
                     when {
                         line.trim().equals("MILESTONE:", ignoreCase=true) ->
