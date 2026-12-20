@@ -564,3 +564,30 @@ if e.count(old) != 1:
 e = e.replace(old, new)
 engine.write_text(e)
 print("Model installation now hashes once and uses a private verification marker on later launches.")
+
+
+# Update legacy progression/achievement tests for the expanded S -> S+ -> S++ ladder.
+test = Path("android-project/app/src/test/java/com/example/ExampleRobolectricTest.kt")
+t = test.read_text()
+t = t.replace("// 35000 XP -> Level 71 (National Level)", "// 35000 XP -> Level 71 (S+ level threshold; time gate is tested separately)")
+t = t.replace("assertEquals(RankTier.NATIONAL, RankTier.fromLevel(level71))", "assertEquals(RankTier.S_PLUS, RankTier.fromLevel(level71))")
+test.write_text(t)
+
+test = Path("android-project/app/src/test/java/com/example/HunterAnalyticsAndUpgradeUnitTest.kt")
+t = test.read_text()
+t = t.replace("assertEquals(75, midAchievements.size)", "assertEquals(77, midAchievements.size)")
+t = t.replace("assertEquals(75, midAchievements.map { it.id }.distinct().size)", "assertEquals(77, midAchievements.map { it.id }.distinct().size)")
+t = t.replace("assertEquals(14, midAchievements.count { it.category == TitleCategory.ASCENSION })", "assertEquals(16, midAchievements.count { it.category == TitleCategory.ASCENSION })")
+t = t.replace('"All 75 titles should unlock at full Level 100 / Day 500 endgame"', '"All 77 titles should unlock at full Level 111 / Day 500 endgame"')
+old = """            level = 100,
+            neuralEval = endgameNeural,
+            todayDate = "2026-11-20","""
+new = """            level = 111,
+            neuralEval = endgameNeural,
+            rankTier = RankTier.NATIONAL,
+            todayDate = "2026-11-20","""
+if t.count(old) != 1:
+    raise SystemExit("Could not locate endgame achievement test rank setup.")
+t = t.replace(old, new)
+test.write_text(t)
+print("Updated existing rank and achievement tests for S+, S++ and National gates.")
