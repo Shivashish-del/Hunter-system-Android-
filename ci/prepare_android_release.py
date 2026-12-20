@@ -53,15 +53,20 @@ new='''LaunchedEffect(engine) {
         if (engine != null) {
             busy = true
             try {
-                status = "Installing bundled Qwen GGUF into private app storage…"
-                engine.ensureBundledModel()
-                status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
-                engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
-                status = "Testing local Qwen inference…"
-                check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
-                loaded = true
-                processPssMb = Debug.getPss() / 1024L
-                status = "LOCAL AI READY — GGUF checksum verified, native engine loaded, inference self-test passed."
+                if (engine.isLoaded()) {
+                    loaded = true
+                    status = "LOCAL AI READY — native model is already loaded."
+                } else {
+                    status = "Installing bundled Qwen GGUF into private app storage…"
+                    engine.ensureBundledModel()
+                    status = "GGUF installed and SHA-256 verified. Loading native inference engine…"
+                    engine.loadModel(contextTokens = memoryProfile.contextTokens, threads = memoryProfile.threads)
+                    status = "Testing local Qwen inference…"
+                    check(engine.chat("Reply with exactly READY", maxTokens = 8, temperature = 0.1f).isNotBlank()) { "Local inference self-test failed." }
+                    loaded = true
+                    processPssMb = Debug.getPss() / 1024L
+                    status = "LOCAL AI READY — GGUF checksum verified, native engine loaded, inference self-test passed."
+                }
             } catch (e: Exception) {
                 loaded = false
                 status = "AI STARTUP ERROR: ${e.message ?: "Unknown error"}"
