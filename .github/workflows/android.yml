@@ -122,7 +122,10 @@ jobs:
           for f in \
             android-project/app/src/main/java/com/example/localai/RoadmapService.kt \
             android-project/app/src/main/java/com/example/localai/WebResearchService.kt \
-            android-project/app/src/main/java/com/example/localai/HunterAiScreen.kt; do
+            android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt \
+            android-project/app/src/main/java/com/example/localai/LocalAiEngine.kt \
+            android-project/app/src/main/java/com/example/localai/NativeLlama.kt \
+            android-project/app/src/main/java/com/example/localai/DeviceMemoryProfile.kt; do
             echo "===== SOURCE: $f ====="
             if test -f "$f"; then sed -n '1,260p' "$f"; else echo "MISSING"; fi
           done
