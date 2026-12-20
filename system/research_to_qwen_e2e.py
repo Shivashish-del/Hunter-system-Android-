@@ -73,8 +73,40 @@ def run_qwen(prompt_text, temperature):
             {"role": "user", "content": prompt_text}
         ],
         "temperature": temperature,
+        "top_p": 0.85,
+        "repeat_penalty": 1.08,
         "max_tokens": 1024,
-        "stream": False
+        "stream": False,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "hunter_roadmap",
+                "schema": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["summary", "phases", "sources"],
+                    "properties": {
+                        "summary": {"type": "string"},
+                        "phases": {
+                            "type": "array", "minItems": 3, "maxItems": 3,
+                            "items": {
+                                "type": "object", "additionalProperties": False,
+                                "required": ["title", "steps", "milestone", "quest"],
+                                "properties": {
+                                    "title": {"type": "string"},
+                                    "steps": {"type": "array", "minItems": 3, "maxItems": 3,
+                                              "items": {"type": "string"}},
+                                    "milestone": {"type": "string"},
+                                    "quest": {"type": "string"}
+                                }
+                            }
+                        },
+                        "sources": {"type": "array", "minItems": 1, "maxItems": 1,
+                                    "items": {"type": "string"}}
+                    }
+                }
+            }
+        }
     }
     req = urllib.request.Request(
         SERVER_URL + "/v1/chat/completions",
@@ -94,7 +126,20 @@ def run_qwen(prompt_text, temperature):
 
 
 def extract_answer(stdout):
-    return stdout.strip()
+    raw = stdout.strip()
+    try:
+        data = json.loads(raw)
+        lines = ["GOAL SUMMARY: " + data["summary"]]
+        for index, phase in enumerate(data["phases"], 1):
+            lines.append(f"PHASE {index}: {phase['title']}")
+            lines.extend(f"{step_no}. {step}" for step_no, step in enumerate(phase["steps"], 1))
+            lines.append("MILESTONE: " + phase["milestone"])
+            lines.append("QUEST: " + phase["quest"])
+        lines.append("SOURCES:")
+        lines.extend(data["sources"])
+        return "\\n".join(lines)
+    except (ValueError, KeyError, TypeError):
+        return raw
 
 
 def validate(answer, source_urls):
