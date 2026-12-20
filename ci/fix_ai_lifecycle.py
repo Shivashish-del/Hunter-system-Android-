@@ -52,27 +52,5 @@ print("Patched application-scoped native inference lifecycle and compact roadmap
 
 
 
-# Use a second inference thread when Android reports at least 900 MiB free.
-# Keep the one-thread fallback on genuinely constrained devices.
-engine = root / "localai/LocalAiEngine.kt"
-e = engine.read_text()
-old = "            if (!native.isLoaded) native.load(expectedModelFile.absolutePath, contextTokens, threads)"
-new = """            val adaptiveThreads = if (memory.availMem >= 900L * 1024L * 1024L) maxOf(threads, 2) else threads
-            if (!native.isLoaded) native.load(expectedModelFile.absolutePath, contextTokens, adaptiveThreads)"""
-if old not in e:
-    raise SystemExit("Native model load point did not match; refusing unsafe CPU tuning.")
-engine.write_text(e.replace(old, new, 1))
-
-# The previous debug APK was signed with a different key. Give this build a
-# distinct package ID so Android can install it beside the old app safely.
-gradle = Path("android-project/app/build.gradle.kts")
-g = gradle.read_text()
-old_id = 'applicationId = "com.aistudio.hunterindris.xrtz"'
-new_id = 'applicationId = "com.aistudio.hunterindris.xrtz.next"'
-if old_id in g:
-    g = g.replace(old_id, new_id, 1)
-elif new_id not in g:
-    raise SystemExit("Unexpected applicationId; refusing to change package identity.")
-g = g.replace("versionCode = 2", "versionCode = 3", 1)
-gradle.write_text(g)
-print("Applied adaptive 2-thread inference and conflict-free package identity.")
+# The release overlay changes package identity to avoid the prior debug-key
+# conflict. Keep this script focused on source files present in the overlay.
