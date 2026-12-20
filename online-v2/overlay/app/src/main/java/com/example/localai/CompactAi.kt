@@ -26,7 +26,7 @@ object CompactAi {
         try {
             // Realme 8 class devices have two performance cores; avoid a third
             // generation thread competing on a slower core.
-            engine.load(model.absolutePath,1024,2)
+            engine.load(model.absolutePath,2048,2)
             native=engine
             return engine
         } catch(e:Throwable){engine.close();throw e}
@@ -136,7 +136,7 @@ object CompactAi {
             OfflineFacts.answer(question,previous)?.let{return@withContext it}
         }
         if(question.length>600)return@withContext "Please ask a shorter question, up to 600 characters."
-        // Roadmaps always require live public evidence. Private-looking goals are never sent to search.
+        // Roadmaps always require live public evidence; the goal text is sent to the public lookup endpoint.
         val research=question.startsWith("research:",ignoreCase=true)
         val topic=if(research)question.substringAfter(":").trim() else question
         LocalSafety.gate(topic)?.let{return@withContext it}
@@ -147,7 +147,7 @@ object CompactAi {
         if(!GemmaModel.installed(context))return@withContext "Local AI model is not ready. Please wait for model initialization or check model status."
         mutex.withLock {
             val engine=load(context.applicationContext)
-            val outputLimit=if(roadmap)256 else if(fast)64 else 112
+            val outputLimit=if(roadmap)768 else if(fast)64 else 112
             val prompt=if(roadmap){
                 val source=evidence!!
                 val instruction="Create a personalized, evidence-informed learning roadmap for this goal: "+topic+
@@ -158,11 +158,32 @@ object CompactAi {
                     source.first.take(1000)+"\\nSOURCE URL: "+source.second
                 ChatPrompt.systemInstruction(instruction,GemmaModel.template(context))
             } else ChatPrompt.build(topic,messages,false,GemmaModel.template(context),fast)
-            val answer=clean(engine.generate(prompt,outputLimit,if(roadmap)0.15f else 0.05f){ partial ->
+            fun validRoadmap(value:String):Boolean {
+                if(AnswerQuality.repetitive(value))return false
+                val phaseBlocks=Regex("(?im)^\\s*(?:#{1,4}\\s*)?PHASE\\s+[1-6]\\b[^\\n]*").findAll(value).toList()
+                if(phaseBlocks.size !in 3..6)return false
+                val starts=phaseBlocks.map{it.range.first}+value.length
+                for(i in phaseBlocks.indices){
+                    val block=value.substring(starts[i],starts[i+1])
+                    val steps=Regex("(?m)^\\s*(?:[-*]|[0-9]+[.)])\\s+").findAll(block).count()
+                    if(steps !in 3..6)return false
+                }
+                return value.contains("QUEST",ignoreCase=true) &&
+                    Regex("(?i)SOURCES\\s*[:\\n]").containsMatchIn(value) &&
+                    Regex("https://[^\\s)]+").containsMatchIn(value)
+            }
+            var answer=clean(engine.generate(prompt,outputLimit,if(roadmap)0.15f else 0.05f){ partial ->
                 if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
             })
-            if(AnswerQuality.repetitive(answer) || roadmap && !answer.contains("SOURCES",ignoreCase=true))
-                if(roadmap) "Roadmap generation failed validation. Please retry after checking your connection." else AnswerQuality.fallback
+            if(roadmap && !validRoadmap(answer)){
+                val retryPrompt=prompt+"\\nSTRICT OUTPUT RETRY: The previous answer failed structural validation. Return exactly 3-6 headings named PHASE 1 through PHASE 6 as needed, each with exactly 3-6 bullet steps, a measurable milestone, one final QUEST, and a SOURCES section containing the supplied https URL. Do not omit sections."
+                answer=clean(engine.generate(retryPrompt,outputLimit,0.05f){ partial ->
+                    if(onPartial!=null && partial.isNotBlank())onPartial(clean(partial))
+                })
+            }
+            if(roadmap && !validRoadmap(answer))
+                "Roadmap generation failed structural validation. Please retry with a more specific goal or a stronger research source."
+            else if(AnswerQuality.repetitive(answer)) AnswerQuality.fallback
             else answer
         }
     }
