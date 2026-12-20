@@ -117,8 +117,15 @@ fun HunterSystemScreen() {
                 }catch(e:CancellationException){throw e}finally{busy=false}
             }},enabled=!busy){Text("Ask local AI for a suggestion")}
             Text(GameEngine.report(s,date))
-            Text("SKILL TREE // Focus I → Focus II; Planner",style=MaterialTheme.typography.titleMedium)
-            GameEngine.skillCosts.forEach{(name,cost)->TextButton(onClick={update{GameEngine.buy(it,name,true)}},enabled=!busy&&name !in s.skills){Text("$name • $cost coins"+(if(name in s.skills)" • unlocked" else ""))}}
+            Text("SKILL TREE // Focus • Research • Execution",style=MaterialTheme.typography.titleMedium)
+            GameEngine.skillCosts.forEach{(name,cost)->
+                val requirements=GameEngine.skillPrerequisites[name].orEmpty()
+                val unlocked=name in s.skills
+                val ready=requirements.all { it in s.skills }
+                TextButton(onClick={update{GameEngine.buy(it,name,true)}},enabled=!busy&&!unlocked&&ready&&GameEngine.balance(s)>=cost){
+                    Text("$name • $cost coins"+(if(unlocked)" • unlocked" else if(!ready)" • requires ${requirements.joinToString()}" else if(GameEngine.balance(s)<cost)" • need more coins" else ""))
+                }
+            }
             Text("INVENTORY // Cosmetic rewards",style=MaterialTheme.typography.titleMedium)
             GameEngine.itemCosts.forEach{(name,cost)->TextButton(onClick={update{GameEngine.buy(it,name,false)}},enabled=!busy&&name !in s.inventory){Text("$name • $cost coins"+(if(name in s.inventory)" • owned" else ""))}}
             OutlinedTextField(value=profileName,onValueChange={profileName=it.take(40)},label={Text("Hunter name")})
