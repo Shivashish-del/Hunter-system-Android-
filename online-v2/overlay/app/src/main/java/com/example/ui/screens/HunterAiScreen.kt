@@ -35,11 +35,26 @@ import com.example.online.HunterTimer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 
 @Composable
 fun HunterAiScreen(){
     val context=LocalContext.current;val scope=rememberCoroutineScope();val focusManager=LocalFocusManager.current
-    val messages=remember{mutableStateListOf<Pair<String,String>>()}
+    val historyPrefs=remember(context){context.getSharedPreferences("hunter_ai_history",Context.MODE_PRIVATE)}
+    val messages=remember{
+        mutableStateListOf<Pair<String,String>>().apply{
+            runCatching{
+                val saved=JSONArray(historyPrefs.getString("messages","[]")?: "[]")
+                for(i in 0 until minOf(saved.length(),30)){
+                    val item=saved.optJSONObject(i)?:continue
+                    val role=item.optString("role")
+                    val body=item.optString("body")
+                    if((role=="YOU"||role=="HUNTER AI"||role=="TIMER"||role=="SYSTEM")&&body.isNotBlank())
+                        add(role to body.take(2000))
+                }
+            }
+        }
+    }
     var input by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing local model..." else if(GemmaModel.bundled(context))"Preparing Hunter AI..." else "Roadmaps ready. Install a model for chat.")}
@@ -78,10 +93,18 @@ fun HunterAiScreen(){
         }
     }
     LaunchedEffect(Unit){while(true){timer=HunterTimer.status(context);delay(1000L)}}
-    LaunchedEffect(messages.size){scroll.animateScrollTo(scroll.maxValue)}
+    LaunchedEffect(messages.toList()){
+        val saved=JSONArray()
+        messages.takeLast(30).filter{it.second!="Thinking..."}.forEach{(role,body)->
+            saved.put(org.json.JSONObject().put("role",role).put("body",body.take(2000)))
+        }
+        historyPrefs.edit().putString("messages",saved.toString()).apply()
+        scroll.animateScrollTo(scroll.maxValue)
+    }
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
         Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
+        if(messages.isNotEmpty()) TextButton(onClick={messages.clear();historyPrefs.edit().remove("messages").apply()},enabled=!busy){Text("Clear local chat history")}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text("System quests")
             Switch(checked=systemMode,onCheckedChange={systemMode=it},enabled=!busy)
