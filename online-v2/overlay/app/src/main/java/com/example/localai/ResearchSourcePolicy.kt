@@ -10,7 +10,8 @@ internal object ResearchSourcePolicy {
     private val allowedHosts = setOf(
         "en.wikipedia.org",
         "www.wikidata.org",
-        "doi.org"
+        "doi.org",
+        "openalex.org"
     )
 
     fun verifiedUrls(raw: String): List<String> = raw.lineSequence()
