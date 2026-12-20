@@ -109,99 +109,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "===== KOTLIN SOURCE TREE ====="
-          find android-project/app/src -type f | grep -E '\\.(kt|java)
-          echo "===== MODEL / IMPORT / STARTUP REFERENCES ====="
+          echo '===== KOTLIN SOURCE TREE ====='
+          find android-project/app/src -type f | grep -E '\.(kt|java)$' | sort
+          echo '===== MODEL / IMPORT / STARTUP REFERENCES ====='
           grep -RInE 'GGUF|gguf|modelPath|modelFile|downloadModel|importModel|LocalAiEngine|ModelManager|loadModel|isModelReady|modelReady' android-project/app/src --include='*.kt' --include='*.java' | head -500 || true
-          echo "===== APP GRADLE ASSET CONFIG ====="
+          echo '===== APP GRADLE ASSET CONFIG ====='
           sed -n '1,240p' android-project/app/build.gradle.kts
-
-      - name: Inspect roadmap and research integration sources
-        shell: bash
-        run: |
-          set -euo pipefail
-          for f in \
-            android-project/app/src/main/java/com/example/localai/RoadmapService.kt \
-            android-project/app/src/main/java/com/example/localai/WebResearchService.kt \
-            android-project/app/src/main/java/com/example/localai/HunterAiScreen.kt; do
-            echo "===== SOURCE: $f ====="
-            if test -f "$f"; then sed -n '1,260p' "$f"; else echo "MISSING"; fi
-          done
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android SDK, NDK and CMake
-        shell: bash
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '9.3.1'
-
-      - name: Create CI debug signing keystore
-        shell: bash
-        working-directory: android-project
-        run: |
-          set -euo pipefail
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-          test -s debug.keystore
-
-      - name: Run Android unit tests
-        shell: bash
-        working-directory: android-project
-        env:
-          ANDROID_NDK_VERSION: 27.2.12479018
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --stacktrace testDebugUnitTest
-
-      - name: Build debug APK
-        shell: bash
-        working-directory: android-project
-        env:
-          ANDROID_NDK_VERSION: 27.2.12479018
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --stacktrace assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Verify APK contains native AI library and does not bundle GGUF
-        shell: bash
-        working-directory: android-project
-        run: |
-          set -euo pipefail
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          unzip -Z1 "$apk" > apk-entries.txt
-          grep -Fx 'lib/arm64-v8a/libhunter_llama_jni.so' apk-entries.txt
-          if grep -Ei '\.gguf$' apk-entries.txt; then
-            echo "GGUF model must remain in app-private storage / first-run import, not bundled in APK."
-            exit 1
-          fi
-
-      - name: Upload AI-enabled APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hunter-System-Local-AI-APK
-          path: android-project/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
- | sort
-          echo "===== MODEL / IMPORT / STARTUP REFERENCES ====="
-          grep -RInE 'GGUF|gguf|modelPath|modelFile|downloadModel|importModel|LocalAiEngine|ModelManager|loadModel|isModelReady|modelReady' android-project/app/src --include='*.kt' --include='*.java' | head -500 || true
-          echo "===== APP GRADLE ASSET CONFIG ====="
-          sed -n '1,240p' android-project/app/build.gradle.kts
-
       - name: Inspect roadmap and research integration sources
         shell: bash
         run: |
