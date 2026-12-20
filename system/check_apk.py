@@ -1,15 +1,25 @@
-import hashlib,sys,zipfile,xml.etree.ElementTree as ET
-from pathlib import Path
-if len(sys.argv)>2:
-    settings={x.attrib['name']:x.text for x in ET.parse(Path(sys.argv[2])/'app/src/main/res/values/hunter_gemma.xml').getroot()}
-    expected=int(settings['hunter_gemma_bytes']); sha=settings['hunter_gemma_sha256']
-else:
-    expected=241410624; sha='3626e245220ca4a1c5911eb4010b3ecb7bdbf5bc53c79403c21355354d1e2dc6'
-with zipfile.ZipFile(sys.argv[1]) as apk:
-    assert 'lib/arm64-v8a/libhunter_llama_jni.so' in apk.namelist()
-    with apk.open('assets/Hunter-Intelligence-1.0.gguf') as model:
-        digest=hashlib.sha256(); count=0
-        while block:=model.read(1024*1024):digest.update(block);count+=len(block)
-    assert count==expected
-    assert digest.hexdigest()==sha
-print('APK contains verified model and ARM64 native engine')
+"""Verify the cloud-AI debug APK contains no bundled local model or provider secrets."""
+import re
+import sys
+import zipfile
+
+apk_path = sys.argv[1]
+with zipfile.ZipFile(apk_path) as apk:
+    names = apk.namelist()
+    assert "AndroidManifest.xml" in names, "APK manifest is missing"
+    model_files = [name for name in names if name.lower().endswith(".gguf")]
+    assert not model_files, f"Cloud-AI APK must not bundle local GGUF models: {model_files}"
+
+    # Scan packaged text/resources for obvious provider credential leakage.
+    for name in names:
+        if not (name.endswith((".xml", ".json", ".properties", ".txt", ".kt", ".java"))):
+            continue
+        try:
+            data = apk.read(name)
+        except (KeyError, OSError):
+            continue
+        assert b"AIza" not in data, f"Possible Google API key in {name}"
+        assert b"gsk_" not in data, f"Possible Groq API key in {name}"
+        assert b"sk-" not in data, f"Possible provider API key in {name}"
+
+print("APK has no bundled GGUF model or obvious provider API keys")
