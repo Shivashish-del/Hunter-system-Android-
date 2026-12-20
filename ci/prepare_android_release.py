@@ -276,3 +276,204 @@ if old not in s:
 s = s.replace(old, new, 1)
 screen.write_text(s)
 print("Applied IME-aware scrolling for the roadmap goal editor.")
+
+
+# Enforce long-term rank progression using distinct completed activity days.
+rank_file = Path("android-project/app/src/main/java/com/example/data/model/RankTier.kt")
+rank_file.write_text("""package com.example.data.model
+
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.RankAColor
+import com.example.ui.theme.RankBColor
+import com.example.ui.theme.RankCColor
+import com.example.ui.theme.RankDColor
+import com.example.ui.theme.RankEColor
+import com.example.ui.theme.RankNationalColor
+import com.example.ui.theme.RankSColor
+
+enum class RankTier(
+    val rankCode: String,
+    val title: String,
+    val minLevel: Int,
+    val maxLevel: Int,
+    val color: Color,
+    val martialFocus: String,
+    val mobilityPhase: String,
+    val description: String
+) {
+    E_RANK("E-Rank", "Awakened Initiate", 1, 10, RankEColor, "Boxing Fundamentals", "Phase 1: Isolation", "The foundation of power. Raw potential awaiting refinement."),
+    D_RANK("D-Rank", "Novice Striker", 11, 20, RankDColor, "Basic Combinations", "Phase 2: Differentiation (Early)", "Discipline solidifies. Movements become deliberate and clean."),
+    C_RANK("C-Rank", "Kinetic Adept", 21, 30, RankCColor, "Footwork Integration", "Phase 2: Differentiation (Late)", "Fluid motion unlocked. Agility and stability synchronize."),
+    B_RANK("B-Rank", "Combat Specialist", 31, 40, RankBColor, "Power + Muay Thai Intro", "Phase 3: Partial Integration (Early)", "Destructive force without structural breakdown."),
+    A_RANK("A-Rank", "Elite Vanguard", 41, 50, RankAColor, "Controlled Live Work", "Phase 3: Partial Integration (Late)", "Mastery under simulated pressure. Sharp, unflinching control."),
+    S_RANK("S-Rank", "Monarch's Vanguard", 51, 70, RankSColor, "Adaptive Integration", "Phase 4: Full Integration (Early)", "Requires at least 548 distinct active days of sustained progression."),
+    S_PLUS("S+", "Sovereign Monarch", 71, 90, RankSColor, "Advanced Adaptive Mastery", "Phase 4: Full Integration (Mastery)", "Requires S-Rank progression and Level 71. The S+ date starts the final ascension clock."),
+    S_PLUS_PLUS("S++", "Eternal Monarch", 91, 110, RankSColor, "Transcendent Self-Mastery", "Phase 5: Transcendent Integration", "Requires at least 730 days after earning S+ and Level 91."),
+    NATIONAL("National Level", "National Level Hunter", 111, 9999, RankNationalColor, "Self-Directed Mastery", "Phase 6: National Mastery", "Requires S++ progression and at least 1095 days after earning S+.")
+    ;
+
+    companion object {
+        fun fromLevel(level: Int): RankTier = when (level) {
+            in 1..10 -> E_RANK
+            in 11..20 -> D_RANK
+            in 21..30 -> C_RANK
+            in 31..40 -> B_RANK
+            in 41..50 -> A_RANK
+            in 51..70 -> S_RANK
+            in 71..90 -> S_PLUS
+            in 91..110 -> S_PLUS_PLUS
+            else -> NATIONAL
+        }
+
+        /** Rank gates use distinct dates with at least one completed quest, not XP alone. */
+        fun fromProgress(level: Int, activeDays: Int, daysSinceSPlus: Long): RankTier {
+            if (activeDays < 548) return fromLevel(level.coerceAtMost(50))
+            return when {
+                level >= 111 && daysSinceSPlus >= 1095L -> NATIONAL
+                level >= 91 && daysSinceSPlus >= 730L -> S_PLUS_PLUS
+                level >= 71 -> S_PLUS
+                level >= 51 -> S_RANK
+                else -> fromLevel(level)
+            }
+        }
+    }
+}
+""")
+
+vm = Path("android-project/app/src/main/java/com/example/ui/viewmodel/HunterViewModel.kt")
+v = vm.read_text()
+old = """        val level = (totalXp / 500) + 1
+        val rank = RankTier.fromLevel(level)
+        val xpInLevel = totalXp % 500"""
+new = """        val level = (totalXp / 500) + 1
+        val uniqueActiveDates = completedLogs.map { it.date }.toSet()
+        val activeDays = uniqueActiveDates.size
+        var sPlusEarnedDate = prefs.getString("s_plus_earned_date", null)
+        if (level >= 71 && activeDays >= 548 && sPlusEarnedDate.isNullOrBlank()) {
+            sPlusEarnedDate = todayDate
+            prefs.edit().putString("s_plus_earned_date", todayDate).apply()
+        }
+        val daysSinceSPlus = sPlusEarnedDate?.let { startDate ->
+            runCatching {
+                val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                val start = formatter.parse(startDate)?.time ?: return@runCatching 0L
+                val end = formatter.parse(todayDate)?.time ?: return@runCatching 0L
+                ((end - start) / 86_400_000L).coerceAtLeast(0L)
+            }.getOrDefault(0L)
+        } ?: 0L
+        val rank = RankTier.fromProgress(level, activeDays, daysSinceSPlus)
+        val xpInLevel = totalXp % 500"""
+if v.count(old) != 1:
+    raise SystemExit("Could not safely locate rank calculation for sustained progression gates.")
+v = v.replace(old, new)
+v = v.replace("        val uniqueActiveDates = completedLogs.map { it.date }.toSet()\n        val streakEval = StreakCalculator.computeStreaksWithFreezes(uniqueActiveDates, todayDate)",
+              "        val streakEval = StreakCalculator.computeStreaksWithFreezes(uniqueActiveDates, todayDate)")
+vm.write_text(v)
+
+analytics = Path("android-project/app/src/main/java/com/example/trajectory/HunterAnalytics.kt")
+a = analytics.read_text()
+old_sig = """        level: Int,
+        neuralEval: NeuralEfficacyEvaluation,"""
+new_sig = """        level: Int,
+        neuralEval: NeuralEfficacyEvaluation,
+        rankTier: RankTier = RankTier.fromLevel(level),"""
+if a.count(old_sig) != 1:
+    raise SystemExit("Could not safely add actual rank tier to achievement evaluation.")
+a = a.replace(old_sig, new_sig)
+anchor = """        val resolvedStats: Map<StatType, Int> = if (statTotals.isNotEmpty()) {"""
+if a.count(anchor) != 1:
+    raise SystemExit("Could not locate achievement evaluation setup.")
+a = a.replace(anchor, """        val sustainedActiveDays = completedLogs.map { it.date }.toSet().size
+        val resolvedStats: Map<StatType, Int> = if (statTotals.isNotEmpty()) {""", 1)
+a = a.replace('"rank_s" to 350,\n        "rank_national" to 600,',
+              '"rank_s" to 350,\n        "rank_s_plus" to 700,\n        "rank_s_plus_plus" to 1200,\n        "rank_national" to 1800,')
+old_s = '''                "rank_s", "${RankTier.S_RANK.rankCode} Ascension", "RANK UP · LV 51", TitleCategory.ASCENSION, "rank",
+                "Reach Level 51 to unlock S-Rank Monarch's Vanguard.",
+                level >= RankTier.S_RANK.minLevel, "LV. ${level.coerceAtMost(51)} / 51",
+                TitleRewardType.CONFIDENCE, "S-Rank Sovereign Evening",
+                "Celebrate crossing Level 51 with your highest-tier restorative treat, training highlight, or personal upgrade."
+            ),
+            title(
+                "rank_national", "National Level Monarch", "NATIONAL · LV 71", TitleCategory.ASCENSION, "rank",
+                "Reach Level 71 to attain National Level Hunter status.",
+                level >= RankTier.NATIONAL.minLevel, "LV. ${level.coerceAtMost(71)} / 71",
+                TitleRewardType.CONFIDENCE, "National Authority Celebration",
+                "35,000+ XP forged through relentless action. Take a full celebration day—great food, nature, and pride."
+            ),'''
+new_s = '''                "rank_s", "${RankTier.S_RANK.rankCode} Ascension", "RANK UP · 548 ACTIVE DAYS", TitleCategory.ASCENSION, "rank",
+                "Reach Level 51 and complete at least one quest on 548 distinct days to unlock S-Rank.",
+                rankTier.ordinal >= RankTier.S_RANK.ordinal, "ACTIVE DAYS: ${sustainedActiveDays.coerceAtMost(548)} / 548",
+                TitleRewardType.CONFIDENCE, "S-Rank Sovereign Evening",
+                "Celebrate the sustained discipline required to reach S-Rank."
+            ),
+            title(
+                "rank_s_plus", "S+ Sovereign Ascension", "S+ · LV 71", TitleCategory.ASCENSION, "rank",
+                "Reach Level 71 after satisfying the 548-day sustained progression gate.",
+                rankTier.ordinal >= RankTier.S_PLUS.ordinal, "LEVEL: ${level.coerceAtMost(71)} / 71",
+                TitleRewardType.CONFIDENCE, "S+ Sovereign Celebration",
+                "Celebrate earning S+ and beginning the two-year S++ progression period."
+            ),
+            title(
+                "rank_s_plus_plus", "S++ Eternal Ascension", "S++ · 730 DAYS AFTER S+", TitleCategory.ASCENSION, "rank",
+                "Reach Level 91 and sustain progression for at least 730 days after earning S+.",
+                rankTier.ordinal >= RankTier.S_PLUS_PLUS.ordinal, "LEVEL: ${level.coerceAtMost(91)} / 91 · 730 DAYS AFTER S+",
+                TitleRewardType.CONFIDENCE, "Eternal Monarch Celebration",
+                "Celebrate the long-term consistency required to earn S++."
+            ),
+            title(
+                "rank_national", "National Level Monarch", "NATIONAL · LV 111", TitleCategory.ASCENSION, "rank",
+                "Reach Level 111 and continue sustained progression for at least 1095 days after S+.",
+                rankTier == RankTier.NATIONAL, "LEVEL: ${level.coerceAtMost(111)} / 111 · 1095 DAYS AFTER S+",
+                TitleRewardType.CONFIDENCE, "National Authority Celebration",
+                "Celebrate the highest sustained progression tier."
+            ),'''
+if a.count(old_s) != 1:
+    raise SystemExit("Could not safely replace legacy S/National achievement definitions.")
+a = a.replace(old_s, new_s)
+a = a.replace('"rank_national", "National Level Monarch", "NATIONAL · LV 71"', '"rank_national", "National Level Monarch", "NATIONAL · LV 111"')
+analytics.write_text(a)
+
+for rel, state_name in [
+    ("android-project/app/src/main/java/com/example/ui/components/DiagnosticsAndTitlesPanel.kt", "hunterState"),
+    ("android-project/app/src/main/java/com/example/ui/screens/StatusWindowScreen.kt", "state")
+]:
+    p = Path(rel)
+    s = p.read_text()
+    call = "            level = " + state_name + ".level,"
+    if call not in s:
+        raise SystemExit(f"Could not locate achievement call level argument in {rel}.")
+    if "rankTier = " + state_name + ".rankTier," not in s:
+        s = s.replace(call, call + "\\n            rankTier = " + state_name + ".rankTier,", 1)
+    p.write_text(s)
+
+test_dir = Path("android-project/app/src/test/java/com/example/data/model")
+test_dir.mkdir(parents=True, exist_ok=True)
+test_file = test_dir / "RankTierProgressionTest.kt"
+test_file.write_text("""package com.example.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RankTierProgressionTest {
+    @Test fun sRankRequires548DistinctActiveDays() {
+        assertEquals(RankTier.A_RANK, RankTier.fromProgress(51, 547, 0))
+        assertEquals(RankTier.S_RANK, RankTier.fromProgress(51, 548, 0))
+    }
+
+    @Test fun sPlusRequiresLevel71AndSustainedProgression() {
+        assertEquals(RankTier.S_RANK, RankTier.fromProgress(70, 548, 0))
+        assertEquals(RankTier.S_PLUS, RankTier.fromProgress(71, 548, 0))
+    }
+
+    @Test fun sPlusPlusRequires730DaysAfterSPlus() {
+        assertEquals(RankTier.S_PLUS, RankTier.fromProgress(91, 900, 729))
+        assertEquals(RankTier.S_PLUS_PLUS, RankTier.fromProgress(91, 1278, 730))
+    }
+
+    @Test fun nationalTierRequiresThreeYearsAfterSPlus() {
+        assertEquals(RankTier.S_PLUS_PLUS, RankTier.fromProgress(111, 1600, 1094))
+        assertEquals(RankTier.NATIONAL, RankTier.fromProgress(111, 1640, 1095))
+    }
+}
+""")
+print("Added sustained rank gates and unit tests: S at 548 active days; S++ at 730 days after S+.")
