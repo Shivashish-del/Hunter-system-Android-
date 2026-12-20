@@ -477,3 +477,16 @@ class RankTierProgressionTest {
 }
 """)
 print("Added sustained rank gates and unit tests: S at 548 active days; S++ at 730 days after S+.")
+
+
+# Normalize the inserted IME import to a real source line (not a literal escape).
+screen = Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+s = screen.read_text()
+bad = "import androidx.compose.foundation.layout.height" + chr(92) + "n" + "import androidx.compose.foundation.layout.imePadding"
+good = "import androidx.compose.foundation.layout.height" + chr(10) + "import androidx.compose.foundation.layout.imePadding"
+s = s.replace(bad, good)
+if chr(92) + "nimport androidx.compose.foundation.layout.imePadding" in s:
+    raise SystemExit("IME import still contains a literal newline escape.")
+if "import androidx.compose.foundation.layout.imePadding" not in s:
+    raise SystemExit("IME import was not added.")
+screen.write_text(s)
