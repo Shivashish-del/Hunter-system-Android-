@@ -1,6 +1,7 @@
 package com.example.localai
 
 import android.content.Context
+import android.app.ActivityManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +25,13 @@ object CompactAi {
         val model=GemmaModel.checkedFile(context)
         val engine=NativeLlama()
         try {
-            // Realme 8 class devices have two performance cores; avoid a third
-            // generation thread competing on a slower core.
-            engine.load(model.absolutePath,2048,2)
+            // Keep the KV cache smaller on 2 GB-class devices. The Qwen weights
+            // are memory-mapped; reducing context limits peak native allocations.
+            val manager=context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memory=ActivityManager.MemoryInfo()
+            manager?.getMemoryInfo(memory)
+            val contextTokens=if(memory.totalMem in 1..(3L*1024*1024*1024))1024 else 2048
+            engine.load(model.absolutePath,contextTokens,2)
             native=engine
             return engine
         } catch(e:Throwable){engine.close();throw e}
