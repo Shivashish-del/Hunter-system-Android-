@@ -591,3 +591,20 @@ if t.count(old) != 1:
 t = t.replace(old, new)
 test.write_text(t)
 print("Updated existing rank and achievement tests for S+, S++ and National gates.")
+
+
+# Make the UI accurately state that online research is mandatory for every roadmap.
+screen = Path("android-project/app/src/main/java/com/example/ui/screens/HunterAiScreen.kt")
+s = screen.read_text()
+s = s.replace(
+    "Offline-first local AI. No cloud AI, account, or API key is used. Optional web research is separate from on-device model inference.",
+    "Local AI inference runs on-device. Internet research is required before every roadmap; no cloud AI or API key is used."
+)
+s = s.replace(
+    'status = if (useInternetResearch) "Searching public web sources, then generating on-device…" else "Generating entirely offline on this device…"',
+    'status = "Searching public web sources, then generating on-device…"'
+)
+if "Internet research is required before every roadmap" not in s:
+    raise SystemExit("Mandatory research explanation was not applied to the Hunter AI screen.")
+screen.write_text(s)
+print("UI now clearly communicates mandatory online research and local inference.")
