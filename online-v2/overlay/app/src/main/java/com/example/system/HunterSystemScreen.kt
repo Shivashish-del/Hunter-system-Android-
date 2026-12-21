@@ -83,7 +83,7 @@ fun HunterSystemScreen() {
     LaunchedEffect(Unit){
         try{
             val loaded=withContext(Dispatchers.IO){GameEngine.today(store.load(),LocalDate.now()).also{store.save(it)}}
-            state=loaded;profileName=loaded.name;message="SYSTEM ONLINE // Local mode"
+            state=loaded;profileName=loaded.name;message="SYSTEM ONLINE // Local progress saved"
         }catch(e:CancellationException){throw e}catch(_:Exception){message="Progress file could not be read. Restore a backup; the file has not been reset."}
     }
     LaunchedEffect(Unit){while(true){delay(30000);date=LocalDate.now()}}
@@ -119,7 +119,7 @@ fun HunterSystemScreen() {
                     val result=service.suggest(goal,GameEngine.memory(s,date))
                     message=(if(result.source==ReplySource.FALLBACK)"Fallback // " else "")+result.reply.display()
                 }catch(e:CancellationException){throw e}finally{busy=false}
-            }},enabled=!busy){Text("Ask local AI for a suggestion")}
+            }},enabled=!busy){Text("Ask Hunter AI for a suggestion")}
             Text(GameEngine.report(s,date))
             Text("SKILL TREE // Focus • Research • Execution",style=MaterialTheme.typography.titleMedium)
             GameEngine.skillCosts.forEach{(name,cost)->
