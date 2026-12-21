@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.localai.CompactAi
+import com.example.online.CloudAi
 import com.example.online.HunterTimer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -62,6 +63,7 @@ fun HunterAiScreen() {
     var wifiOnly by remember { mutableStateOf(false) }
     var fastReplies by remember { mutableStateOf(true) }
     var timer by remember { mutableStateOf(HunterTimer.status(context)) }
+    var gatewayStatus by remember { mutableStateOf("CHECKING") }
     val scroll = rememberScrollState()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -75,6 +77,16 @@ fun HunterAiScreen() {
     }
     LaunchedEffect(Unit) {
         while (true) { timer = HunterTimer.status(context); delay(1000L) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            gatewayStatus = when {
+                !CloudAi.isConfigured(context) -> "SETUP REQUIRED"
+                CloudAi.health(context) -> "CONNECTED"
+                else -> "UNAVAILABLE"
+            }
+            delay(30_000L)
+        }
     }
 
     fun submitPrompt() {
@@ -137,7 +149,7 @@ fun HunterAiScreen() {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).background(HunterCyan, CircleShape))
                             Spacer(Modifier.width(7.dp))
-                            Text("CLOUD AI", color = HunterCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(gatewayStatus, color = if (gatewayStatus == "CONNECTED") HunterCyan else HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
                         }
                     }
                 }
@@ -188,7 +200,7 @@ fun HunterAiScreen() {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("CONVERSATION", color = HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("SECURE CLOUD AI", color = HunterMuted, fontSize = 9.sp, letterSpacing = .5.sp)
+                    Text("MESSAGES SENT TO CLOUD", color = HunterMuted, fontSize = 9.sp, letterSpacing = .5.sp)
                 }
 
                 Column(
