@@ -43,6 +43,9 @@ for p in java.iterdir():
 for name in ('GemmaModel.kt', 'NativeLlama.kt', 'ChatPrompt.kt', 'AnswerQuality.kt'):
     (java/'localai'/name).unlink(missing_ok=True)
 shutil.rmtree(root/'app/src/main/cpp', ignore_errors=True)
+# Remove stale prebuilt llama.cpp binaries as well; cloud inference must not ship local-model code.
+for native in (root/'app/src/main/jniLibs').rglob('libhunter_llama_jni.so') if (root/'app/src/main/jniLibs').exists() else []:
+    native.unlink()
 shutil.rmtree(root/'app/src/main/assets', ignore_errors=True)
 for p in (java/'online').iterdir():
     if p.name not in {'HunterTimer.kt','CloudAi.kt','GoalAds.kt'}:p.unlink()
