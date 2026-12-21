@@ -64,7 +64,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.example.localai.CompactAi
 import com.example.system.HunterSystemScreen
 import com.example.ui.screens.HunterAiScreen
 import com.example.ui.theme.MyApplicationTheme
