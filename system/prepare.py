@@ -39,6 +39,11 @@ keep={'localai','system','online','ui'}
 for p in java.iterdir():
     if p.name not in keep:
         shutil.rmtree(p) if p.is_dir() else p.unlink()
+# Cloud inference no longer loads, downloads, or bundles a local GGUF model.
+for name in ('GemmaModel.kt', 'NativeLlama.kt', 'ChatPrompt.kt', 'AnswerQuality.kt'):
+    (java/'localai'/name).unlink(missing_ok=True)
+shutil.rmtree(root/'app/src/main/cpp', ignore_errors=True)
+shutil.rmtree(root/'app/src/main/assets', ignore_errors=True)
 for p in (java/'online').iterdir():
     if p.name not in {'HunterTimer.kt','CloudAi.kt'}:p.unlink()
 for p in (java/'ui').iterdir():
@@ -60,12 +65,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.example.localai.CompactAi
-import kotlinx.coroutines.*
 import com.example.system.HunterSystemScreen
 import com.example.ui.screens.HunterAiScreen
 import com.example.ui.theme.MyApplicationTheme
 class MainActivity:ComponentActivity(){
- override fun onStop(){super.onStop();CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   if(com.google.firebase.FirebaseApp.getApps(this).isEmpty()){
@@ -147,7 +150,6 @@ android {
   versionName = "3.2-cloud-ai-preview"
   ndk { abiFilters += "arm64-v8a" }
  }
- externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
  buildFeatures { compose = true; buildConfig = true }
 }
