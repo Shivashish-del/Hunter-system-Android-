@@ -45,7 +45,7 @@ for name in ('GemmaModel.kt', 'NativeLlama.kt', 'ChatPrompt.kt', 'AnswerQuality.
 shutil.rmtree(root/'app/src/main/cpp', ignore_errors=True)
 shutil.rmtree(root/'app/src/main/assets', ignore_errors=True)
 for p in (java/'online').iterdir():
-    if p.name not in {'HunterTimer.kt','CloudAi.kt'}:p.unlink()
+    if p.name not in {'HunterTimer.kt','CloudAi.kt','GoalAds.kt'}:p.unlink()
 for p in (java/'ui').iterdir():
     if p.name not in {'screens','theme'}:shutil.rmtree(p)
 for p in (java/'ui/screens').iterdir():
@@ -96,7 +96,7 @@ class MainActivity:ComponentActivity(){
  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
  <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="Hunter System" android:theme="@style/Theme.MyApplication">
-  <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/hunter_ad_app"/>\n  <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
   <receiver android:name=".online.HunterTimerReceiver" android:exported="false"/>
   <receiver android:name=".system.SystemReminderReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
  </application>
