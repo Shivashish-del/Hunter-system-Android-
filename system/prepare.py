@@ -86,6 +86,16 @@ class MainActivity:ComponentActivity(){
   <receiver android:name=".system.SystemReminderReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
  </application>
 </manifest>''')
+# Public gateway URL only; provider credentials remain on the backend.
+endpoint = os.getenv("HUNTER_AI_ENDPOINT", "").strip().rstrip("/")
+if endpoint and not endpoint.startswith("https://"):
+    raise RuntimeError("HUNTER_AI_ENDPOINT must use HTTPS")
+values = root/'app/src/main/res/values'
+values.mkdir(parents=True, exist_ok=True)
+(values/'hunter_cloud_ai.xml').write_text(
+    '<resources><string name="hunter_ai_endpoint" translatable="false">'+endpoint+'</string></resources>',
+    encoding="utf-8"
+)
 (root/'build.gradle.kts').write_text('''plugins {
  alias(libs.plugins.android.application) apply false
  alias(libs.plugins.kotlin.compose) apply false
@@ -110,7 +120,6 @@ android {
  externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
  buildFeatures { compose = true; buildConfig = true }
- androidResources { noCompress += "gguf" }
 }
 dependencies {
  implementation(platform(libs.androidx.compose.bom))
@@ -121,6 +130,8 @@ dependencies {
  implementation(libs.androidx.core.ktx)
  implementation(libs.kotlinx.coroutines.android)
  implementation(libs.moshi.kotlin)
+ implementation("com.google.firebase:firebase-auth:23.2.1")
+ implementation("com.squareup.okhttp3:okhttp:4.12.0")
  testImplementation(libs.junit)
  testImplementation(libs.kotlinx.coroutines.test)
 }
