@@ -179,13 +179,9 @@ fun HunterAiScreen() {
                     colors = CardDefaults.cardColors(containerColor = HunterPanel)
                 ) {
                     Column(Modifier.padding(horizontal = 13.dp, vertical = 5.dp)) {
-                        SettingToggle("Live web research", "Find current information and source links", onlineResearch, !busy) { onlineResearch = it }
-                        if (onlineResearch) {
-                            HorizontalDivider(color = Color(0xFF263748))
-                            SettingToggle("Wi-Fi only", "Avoid mobile data for research", wifiOnly, !busy) { wifiOnly = it }
-                        }
+                        Text("LIVE WEB RESEARCH IS REQUIRED FOR EVERY ROADMAP.", color = HunterCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         HorizontalDivider(color = Color(0xFF263748))
-                        SettingToggle("Fast replies", "Prefer shorter, quicker responses", fastReplies, !busy) { fastReplies = it }
+                        SettingToggle("Wi-Fi only", "Avoid mobile data for research", wifiOnly, !busy) { wifiOnly = it }
                     }
                 }
 
