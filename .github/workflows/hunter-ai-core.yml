@@ -33,6 +33,10 @@ jobs:
       - name: Prepare database-free source
         env:
           HUNTER_AI_ENDPOINT: ${{ vars.HUNTER_AI_ENDPOINT }}
+          HUNTER_FIREBASE_API_KEY: ${{ vars.HUNTER_FIREBASE_API_KEY }}
+          HUNTER_FIREBASE_APP_ID: ${{ vars.HUNTER_FIREBASE_APP_ID }}
+          HUNTER_FIREBASE_PROJECT_ID: ${{ vars.HUNTER_FIREBASE_PROJECT_ID }}
+          HUNTER_FIREBASE_SENDER_ID: ${{ vars.HUNTER_FIREBASE_SENDER_ID }}
         run: |
           mkdir android-project
           unzip -q hunter-system.zip -d android-project
