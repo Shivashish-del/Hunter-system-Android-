@@ -1,4 +1,11 @@
 const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
+class ProviderHttpError extends Error {
+  constructor(status) {
+    super("Provider request failed");
+    this.name = "ProviderHttpError";
+    this.status = status;
+  }
+}
 const CERT_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 let cachedKeys = null;
 let cachedUntil = 0;
@@ -95,9 +102,7 @@ async function providerRequest(provider, messages, env) {
     signal: AbortSignal.timeout(18000)
   });
   if (!response.ok) {
-    const error = new Error("Provider failed");
-    error.status = response.status;
-    throw error;
+    throw new ProviderHttpError(response.status);
   }
   const payload = await response.json();
   const raw = payload?.choices?.[0]?.message?.content;
