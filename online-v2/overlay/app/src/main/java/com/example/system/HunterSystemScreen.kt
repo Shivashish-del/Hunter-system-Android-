@@ -2,6 +2,7 @@ package com.example.system
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -9,9 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.online.GoalAds
 import com.example.system.game.*
 import com.example.system.memory.*
 import com.example.system.contract.SystemGoal
@@ -47,6 +50,7 @@ fun HunterSystemScreen() {
                 val next=change(before)
                 withContext(Dispatchers.IO){store.save(next)}
                 state=next; message="Progress saved on this device."
+                if(next.goals.size>before.goals.size)GoalAds.onNewGoalSaved()
                 SystemReminder.schedule(context,next.reminders)
             } catch(e:CancellationException){throw e}
             catch(_:Exception){message="Could not save. Your previous progress is retained."}
@@ -130,7 +134,10 @@ fun HunterSystemScreen() {
             GameEngine.itemCosts.forEach{(name,cost)->TextButton(onClick={update{GameEngine.buy(it,name,false)}},enabled=!busy&&name !in s.inventory){Text("$name • $cost coins"+(if(name in s.inventory)" • owned" else ""))}}
             OutlinedTextField(value=profileName,onValueChange={profileName=it.take(40)},label={Text("Hunter name")})
             Button(onClick={update{it.copy(name=profileName.trim())}},enabled=!busy&&profileName.isNotBlank()){Text("Save name")}
-            Text("Goals for future days")
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text("Goals for future days",modifier=Modifier.weight(1f))
+                TextButton(onClick={(context as? ComponentActivity)?.let{GoalAds.privacyOptions(it)}}){Text("Ad privacy")}
+            }
             GameEngine.goals.forEach{goal->Row{
                 Checkbox(checked=goal in s.goals,onCheckedChange={on->update{val next=if(on)it.goals+goal else it.goals-goal;if(next.isEmpty())it else it.copy(goals=next)}},enabled=!busy)
                 Text(goal)
