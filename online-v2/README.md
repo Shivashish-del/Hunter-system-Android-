@@ -1,13 +1,25 @@
-# Hunter System compact local AI 2.1 preview
-This branch retains the existing llama.cpp JNI engine and bundles the 105 MB SmolLM2-135M-Instruct Q4_K_M model. No cloud inference, accounts, API key or separate model download is required. Internet is needed only for advertising and other existing network features. The APK must be under 200,000,000 bytes; installed storage will be larger because Android extracts/copies model and native files. The tiny model is weaker than Qwen 0.5B, English-first, and answers may be inaccurate. It is intended for short learning questions, not a comprehensive tutor. No live web search is implemented.
+# Hunter System cloud AI architecture
 
-The AI screen automatically loads its model; it reuses the native engine while the process lives. Local timer commands bypass generation, and work without internet. Timer precision requires Android exact alarm permission and notifications permission. Timers reset on reboot.
+This branch is moving Hunter System from user-managed on-device GGUF inference to hosted AI. The Android app authenticates with Firebase, performs explicit public-web research for roadmap goals, validates the retrieved source URLs, and sends the research plus conversation to the Hunter HTTPS gateway. Gemini is the primary provider and Groq is the transient-failure fallback. Provider keys remain on the backend and must never be embedded in the APK.
 
-Safety: deterministic English input/output rules block or route high-risk topics to fixed safe educational guidance, and the model has a learning/safety prompt. These are limited heuristic protections, not comprehensive moderation; they can miss paraphrases, obfuscations and multilingual or contextual harm. Do not release publicly as a reliably safeguarded AI without adversarial and real-device evaluation. Unit tests cover only selected rules.
+## Current implementation
 
-Ads use test IDs until a valid AdMob account and approved setup are configured. Only newly saved goals may trigger ads, with persisted frequency caps and consent. No revenue from test ads. Video fill is not guaranteed. Original offline and online branches remain intact. Debug APK signing can prevent installing over a previous independently signed build; back up before uninstalling.
+- Android Compose Hunter AI interface and local conversation-history storage.
+- Mandatory online research before roadmap generation; no unaudited fallback roadmap is returned when research fails.
+- Public research adapters for Wikipedia, Wikidata, Crossref and OpenAlex, with HTTPS host allowlisting.
+- Firebase anonymous authentication and bearer-token verification in the backend.
+- Gemini-first / Groq-fallback provider routing.
+- Fail-closed moderation contract and request validation.
+- Actual gateway health probing in the Android UI.
+- CI-only compile configuration that uses deliberately invalid placeholders when owner configuration is missing. Its artifact is not a release APK and cannot connect to cloud AI.
+- Legacy GGUF/native inference files are removed from the generated cloud AI build.
 
-Model source: https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/tree/c6f2d396a5faa22c9722908d47e8da81a5d8cebc ; upstream HuggingFaceTB/SmolLM2-135M-Instruct (Apache-2.0). Preserve upstream license and notices for distribution. Build success and unit tests do not prove runtime accuracy or safety.
+## Owner configuration still required
 
-## 2.2 learning update
-Curated offline six-week roadmaps for mathematics, chemistry, physics, biology, programming, communication and learning skills. Other subjects receive an explicitly generic study framework. Existing safety routes take precedence. General AI replies use a larger context, a longer generation budget, native repetition penalties and one retry for detected loops. The model remains very small, English-first, and must be evaluated on real devices. Roadmaps are templates, not AI-generated personalized curricula.
+The app cannot make authenticated cloud AI requests until the owner creates/configures a Firebase project, enables anonymous sign-in, deploys the backend to an HTTPS host, configures Gemini and moderation secrets (and optional Groq fallback) in the host secret manager, and supplies the Android Firebase client values plus backend URL as GitHub Actions repository variables. Follow backend/PROVIDER_SETUP.md and backend/DEPLOYMENT_CHECKLIST.md.
+
+## Release gates
+
+A successful compile and unit-test run do not establish production readiness. Release still requires a real configured backend, end-to-end Firebase authentication, live AI and moderation tests, research citation verification, signed release build, keyboard and lifecycle testing, and real-device validation including a 2 GB RAM device. CI placeholder APKs are not for distribution.
+
+The free-tier availability and limits of AI providers may change. Do not promise unlimited or permanently free inference. The current per-process quota counters are not durable across restarts or replicas and must be replaced before public launch.

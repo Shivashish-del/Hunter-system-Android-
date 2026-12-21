@@ -19,7 +19,8 @@ data class HunterState(
 /** All progression is derived from completed records. The model cannot award anything. */
 object GameEngine {
     val goals = setOf("study", "coding", "wellbeing")
-    val skillCosts = linkedMapOf("Focus I" to 10, "Focus II" to 20, "Planner" to 15)
+    val skillCosts = linkedMapOf("Focus I" to 10, "Focus II" to 20, "Planner" to 15, "Research I" to 15, "Research II" to 30, "Builder" to 20, "Discipline" to 25)
+    val skillPrerequisites = mapOf("Focus II" to setOf("Focus I"), "Research II" to setOf("Research I"))
     val itemCosts = linkedMapOf("Blue badge" to 10, "Silver badge" to 25)
     fun week(date: LocalDate): String = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
     fun xp(q: Quest): Int = when(q.period) { "weekly" -> 40; "boss" -> 60; else -> q.minutes * 2 }
@@ -28,7 +29,37 @@ object GameEngine {
     fun totalXp(s: HunterState) = completed(s).sumOf { xp(it) }
     fun balance(s: HunterState) = completed(s).sumOf { coins(it) } - s.skills.sumOf { skillCosts.getValue(it) } - s.inventory.sumOf { itemCosts.getValue(it) }
     fun level(s: HunterState) = 1 + totalXp(s) / 100
-    fun rank(s: HunterState) = when(level(s)) { in 1..4 -> "E"; in 5..9 -> "D"; in 10..19 -> "C"; in 20..34 -> "B"; in 35..49 -> "A"; else -> "S" }
+    private fun levelRank(level: Int) = when(level) {
+        in 1..4 -> "E"; in 5..9 -> "D"; in 10..19 -> "C"
+        in 20..34 -> "B"; else -> "A"
+    }
+
+    // S requires 548 elapsed days and level 50. S+ requires level 60.
+    // S++ requires level 70 and 730 full days after S+ became available.
+    // Dates and XP derive only from completed quest records.
+    fun rank(s: HunterState): String = rank(s, LocalDate.now())
+    fun rank(s: HunterState, today: LocalDate): String {
+        val currentLevel = level(s)
+        if (currentLevel < 50) return levelRank(currentLevel)
+        val start = s.days.map { LocalDate.parse(it.date) }.minOrNull() ?: return "A"
+        val sDate = start.plusDays(548)
+        if (today.isBefore(sDate)) return "A"
+        if (currentLevel < 60) return "S"
+
+        var earned = 0
+        var level60Date: LocalDate? = null
+        completed(s).filter { it.completedOn != null }
+            .groupBy { it.completedOn!! }.toSortedMap().forEach { (day, quests) ->
+                if (level60Date == null) {
+                    earned += quests.sumOf { xp(it) }
+                    if (earned >= 5900) level60Date = LocalDate.parse(day)
+                }
+            }
+        val plusDate = maxOf(sDate, level60Date ?: return "S")
+        if (today.isBefore(plusDate)) return "S"
+        if (currentLevel < 70 || today.isBefore(plusDate.plusDays(730))) return "S+"
+        return "S++"
+    }
     fun stats(s: HunterState) = goals.associateWith { goal -> completed(s).filter { it.goal == goal }.sumOf { it.minutes } }
     fun titles(s: HunterState) = listOfNotNull("Awakened".takeIf { totalXp(s)>0 }, "Steady Learner".takeIf { completed(s).size>=10 }, "Boss Clear".takeIf { completed(s).any { it.period=="boss" } })
 
@@ -102,7 +133,7 @@ object GameEngine {
     fun buy(s: HunterState, name: String, skill: Boolean): HunterState {
         val owned=if(skill)s.skills else s.inventory
         val cost=(if(skill)skillCosts else itemCosts)[name] ?: return s
-        if(name in owned || balance(s)<cost || (name=="Focus II" && "Focus I" !in s.skills)) return s
+        if(name in owned || balance(s)<cost || !skillPrerequisites[name].orEmpty().all { it in s.skills }) return s
         return if(skill)s.copy(skills=owned+name) else s.copy(inventory=owned+name)
     }
 

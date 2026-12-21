@@ -1,6 +1,6 @@
 # Hunter System Offline
 
-This is a database-free edition of the existing Hunter Android app. The user's latest instruction replaces the earlier SQLite requirement. All System progress and settings are in `files/hunter-system.json`; Android AtomicFile keeps writes recoverable. Timers use Android's local preferences. No database server, SQLite, Room, paid API, cloud inference or ads are included in this edition. The manifest has no Internet permission. Automatic Android cloud backup is disabled; backups are explicit JSON exports.
+This is a database-free edition of the existing Hunter Android app. All System progress and settings are in `files/hunter-system.json`; Android AtomicFile keeps writes recoverable. Timers use Android's local preferences. No database server, SQLite, Room, paid API, cloud inference or ads are included. The AI tab can send the current non-personal question to public Wikipedia or Crossref endpoints when **Public web lookup** is enabled (on by default, with an off switch and Wi-Fi-only option). It shows the retrieved excerpt and source link directly. Local model chat and the System work without Internet. Automatic Android cloud backup is disabled; backups are explicit JSON exports.
 
 The native model is the existing pinned Gemma 3 270M instruction model, not a newly trained model. It is bundled during the build and installed automatically on first launch. The model file is 241,410,624 bytes. Runtime memory includes weights, context, buffers and the UI; this is NOT a measured RAM requirement. Target: ARM64 Android 8+; physical 4 GB phone performance remains to be measured.
 
@@ -74,7 +74,7 @@ The System displays only trusted template text, never arbitrary model-authored a
 
 ## Build and test
 
-Install Git, Python 3, JDK 17, Android SDK, NDK 27.2.12479018, CMake 3.22.1 and Gradle 9.3.1. Building requires Internet to obtain dependencies and the model; using the installed app does not.
+Install Git, Python 3, JDK 17, Android SDK, NDK 27.2.12479018, CMake 3.22.1 and Gradle 9.3.1. Building requires Internet to obtain dependencies and the model. The installed System and local model work offline; optional public web lookup uses Internet only when enabled in the AI tab.
 
 ```bash
 git clone --branch feature/hunter-system-stage1 https://github.com/Shivashish-del/Hunter-system-Android-.git
@@ -104,7 +104,7 @@ The preparation script expects a FRESH extraction. Re-extract into a new directo
 | Quest/XP engine | `GameEngine` | Duplicate completion, expired quests, boss prerequisite, weekly uniqueness, streaks, difficulty and reward limits | Boss cannot complete: finish three daily quests this week; do not increase XP manually |
 | Memory | `GameEngine.memory`, `SystemService` | Bounded summary and code-derived totals | Context overflow: native backend rejects it; retry/fallback keeps the app usable |
 | Interface/notifications | `HunterSystemScreen`, `SystemReminder`, existing timer | Build; manual status/permission/rest/reboot tests | No notification: grant notification permission and allow Android background operation; inexact reminders may be delayed |
-| Backup/settings/package | SAF export/restore, `system/prepare.py`, workflow and APK verifier | JSON validation, pending restore confirmation, bundled SHA, no Internet permission | Restore invalid: use a version-1 Hunter JSON export; signature mismatch: use the same signing key for future updates |
+| Backup/settings/package | SAF export/restore, `system/prepare.py`, workflow and APK verifier | JSON validation, pending restore confirmation, bundled SHA, optional AI web permission | Restore invalid: use a version-1 Hunter JSON export; signature mismatch: use the same signing key for future updates |
 
 Additional device checks before calling this production-ready: first launch with airplane mode enabled; app restart; double-tap completion; midnight/week rollover; canceled/invalid restore; denied notification permission; reminder after reboot; prolonged generation, peak process memory and thermal behavior on the 4 GB phone. Unit tests and APK assembly do not establish AI quality or physical-device compatibility.
 

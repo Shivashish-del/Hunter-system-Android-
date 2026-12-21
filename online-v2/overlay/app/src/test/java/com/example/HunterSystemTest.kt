@@ -70,6 +70,21 @@ class HunterSystemTest {
         assertEquals(0,GameEngine.streak(s,date.plusDays(2)))
     }
     @Test fun skillPrerequisiteAndBalanceEnforced(){val s=HunterState();assertEquals(s,GameEngine.buy(s,"Focus II",true));assertEquals(s,GameEngine.buy(s,"Blue badge",false))}
+    @Test fun researchSkillRequiresFirstResearchLevel(){
+        val s=HunterState()
+        assertEquals(s,GameEngine.buy(s,"Research II",true))
+    }
+    @Test fun skillBranchesUnlockAfterPrerequisitesAndBalance(){
+        var s=HunterState()
+        s=s.copy(days=listOf(DayRecord(date.toString(),quests=listOf(
+            Quest("$date:weekly","weekly","study",10,done=true,completedOn=date.toString()),
+            Quest("$date:boss","boss","study",15,done=true,completedOn=date.toString())
+        ) + (0..6).map { i -> Quest("extra-$i","daily","coding",5,done=true,completedOn=date.toString()) })))
+        s=GameEngine.buy(s,"Research I",true)
+        assertTrue("Research I" in s.skills)
+        assertTrue("Research II" in GameEngine.buy(s,"Research II",true).skills)
+        assertEquals(s,GameEngine.buy(s,"Focus II",true))
+    }
     @Test fun successfulHistoryRaisesDifficulty(){
         var s=HunterState()
         repeat(3){i->val day=date.plusDays(i.toLong());s=GameEngine.today(s,day);GameEngine.active(s,day).filter{it.period=="daily"}.forEach{s=GameEngine.finish(s,it.id,day)}}
@@ -104,6 +119,27 @@ class HunterSystemTest {
         val s=GameEngine.today(HunterState(),date)
         val day=s.days.first();val bad=s.copy(days=listOf(day.copy(quests=listOf(day.quests.first(),day.quests.first()))))
         try{StateCodec.decode(StateCodec.encode(bad));fail()}catch(_:Exception){}
+    }
+    @Test fun SRankRequires548ElapsedDaysAndLevel50(){
+        val start=LocalDate.of(2025,1,1)
+        val base=Quest("base","daily","study",2450,done=true,completedOn=start.toString())
+        val state=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base))))
+        assertEquals(50,GameEngine.level(state))
+        assertEquals("A",GameEngine.rank(state,start.plusDays(547)))
+        assertEquals("S",GameEngine.rank(state,start.plusDays(548)))
+    }
+    @Test fun SPlusAndSPlusPlusRespectTheirTimeGates(){
+        val start=LocalDate.of(2025,1,1)
+        val base=Quest("base","daily","study",2450,done=true,completedOn=start.toString())
+        val plus=Quest("plus","daily","study",500,done=true,completedOn=start.plusDays(548).toString())
+        val double=Quest("double","daily","study",500,done=true,completedOn=start.plusDays(600).toString())
+        val baseState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base))))
+        val plusState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus))))
+        val doubleState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus,double))))
+        assertEquals("A",GameEngine.rank(plusState,start.plusDays(547)))
+        assertEquals("S+",GameEngine.rank(plusState,start.plusDays(548)))
+        assertEquals("S+",GameEngine.rank(doubleState,start.plusDays(548L+729L)))
+        assertEquals("S++",GameEngine.rank(doubleState,start.plusDays(548L+730L)))
     }
     @Test fun wellbeingOnlyUsesReflection(){
         val reply=SystemReplyValidator.parse("""{"version":1,"template":"wellbeing_reflection","minutes":5}""",SystemGoal.WELLBEING)

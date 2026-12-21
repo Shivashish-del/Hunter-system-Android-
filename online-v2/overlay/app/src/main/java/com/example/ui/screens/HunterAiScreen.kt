@@ -1,143 +1,313 @@
 package com.example.ui.screens
+
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
+import android.content.Context
 import android.os.Build
-import android.provider.Settings
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
-import com.example.system.SystemService
-import com.example.system.ReplySource
-import com.example.system.contract.SystemGoal
-import com.example.system.model.CompactSystemModel
-import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.unit.sp
 import com.example.localai.CompactAi
-import com.example.localai.GemmaModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.example.online.GoalAds
+import com.example.online.CloudAi
 import com.example.online.HunterTimer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+private val HunterBackground = Color(0xFF080D16)
+private val HunterPanel = Color(0xFF111B29)
+private val HunterPanelRaised = Color(0xFF172536)
+private val HunterCyan = Color(0xFF48E5E0)
+private val HunterMuted = Color(0xFF91A5B8)
+private val HunterText = Color(0xFFEAF4FA)
 
 @Composable
-fun HunterAiScreen(){
-    val context=LocalContext.current;val scope=rememberCoroutineScope()
-    val messages=remember{mutableStateListOf<Pair<String,String>>()}
-    var input by remember{mutableStateOf("")}
-    var busy by remember{mutableStateOf(false)}
-    var modelState by remember{mutableStateOf(if(GemmaModel.installed(context))"Preparing Gemma..." else if(GemmaModel.bundled(context))"Preparing Hunter AI..." else "Roadmaps ready. Install Gemma for chat.")}
-    var downloading by remember{mutableStateOf(false)}
-    var progress by remember{mutableStateOf(0)}
-    var acceptTerms by remember{mutableStateOf(false)}
-    var timer by remember{mutableStateOf(HunterTimer.status(context))}
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
-    val pickModel=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null){
-            downloading=true;progress=0
-            scope.launch{
-                try{GemmaModel.importFile(context,uri){n->progress=n};CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}
-                catch(e:CancellationException){throw e}catch(e:Throwable){modelState=e.message?:"Model import failed"}finally{downloading=false}
-            }
-        }
-    }
-    val systemService=remember(context){SystemService(CompactSystemModel(context))}
-    var systemMode by remember{mutableStateOf(false)}
-    var systemGoal by remember{mutableStateOf(SystemGoal.STUDY)}
-    DisposableEffect(Unit){onDispose{CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}}
-    val scroll=rememberScrollState()
-    var retry by remember{mutableStateOf(0)}
-    LaunchedEffect(retry){
-        if(GemmaModel.bundled(context)||GemmaModel.installed(context)){
-            downloading=true
-            try{
-                if(GemmaModel.bundled(context))GemmaModel.installBundled(context){n->progress=n}
-                CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"
-            }catch(e:CancellationException){throw e}catch(e:Throwable){modelState="AI load failed: "+(e.message?:"unknown error")}
-            finally{downloading=false}
-        }
-    }
-    LaunchedEffect(Unit){while(true){timer=HunterTimer.status(context);delay(1000L)}}
-    LaunchedEffect(messages.size){scroll.animateScrollTo(scroll.maxValue)}
-    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("HUNTER INTELLIGENCE // LOCAL",style=MaterialTheme.typography.titleLarge)
-        Text("Learn deeply. Build skills. Private, on-device AI.",style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("System quests")
-            Switch(checked=systemMode,onCheckedChange={systemMode=it},enabled=!busy)
-        }
-        if(systemMode){
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                SystemGoal.values().forEach{goal->FilterChip(selected=systemGoal==goal,onClick={systemGoal=goal},label={Text(goal.label)},enabled=!busy)}
-            }
-            Text("Offline suggestions. Progress and rewards are not recorded in this preview.",style=MaterialTheme.typography.bodySmall)
-        }
-        Text(modelState,style=MaterialTheme.typography.bodySmall)
-        if(GemmaModel.bundled(context)) Text("Gemma is provided under the Gemma Terms of Use: ai.google.dev/gemma/terms",style=MaterialTheme.typography.bodySmall)
-        if(!GemmaModel.installed(context) || downloading){
-            if(downloading) Text("Installing model: "+progress+"%")
-            else if(GemmaModel.bundled(context)) Button(onClick={retry++},enabled=!busy){Text("Retry AI initialization")}
-            else Button(onClick={acceptTerms=true},enabled=!busy){Text((if(GemmaModel.importOnly(context))"Import Hunter model (" else "Install Gemma (")+GemmaModel.sizeLabel(context)+")")}
-        }
-        if(acceptTerms) AlertDialog(onDismissRequest={acceptTerms=false},title={Text("Gemma model setup")},text={Column{
-            Text((if(GemmaModel.importOnly(context))"Select the matching extracted GGUF from the model artifact. Import and chat work offline. " else "One-time internet download. Chat then runs locally. ")+"Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms. By installing, you agree to those terms, including the prohibited-use restrictions.")
-            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/terms")))}){Text("Read Gemma Terms")}
-            TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://ai.google.dev/gemma/prohibited_use_policy")))}){Text("Read prohibited-use policy")}
-        }},confirmButton={TextButton(onClick={acceptTerms=false;if(GemmaModel.importOnly(context)){pickModel.launch(arrayOf("*/*"))}else{downloading=true;progress=0;scope.launch{
-            try{GemmaModel.download(context){n->progress=n};CompactAi.warm(context);modelState=GemmaModel.label(context)+" ready"}
-            catch(e:CancellationException){throw e}catch(e:Throwable){modelState=e.message?:"Installation failed"}finally{downloading=false}
-        }}}){Text(if(GemmaModel.importOnly(context))"Agree and select GGUF" else "Agree and download")}},dismissButton={TextButton(onClick={acceptTerms=false}){Text("Cancel")}})
-        Card(Modifier.fillMaxWidth()){
-            Column(Modifier.padding(10.dp)){
-                Text(timer)
-                if(Build.VERSION.SDK_INT>=31&&!HunterTimer.exactAvailable(context)){
-                    TextButton(onClick={runCatching{context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+context.packageName)))}}){Text("Enable precise timer alerts")}
+fun HunterAiScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val prefs = remember(context) { context.getSharedPreferences("hunter_ai_history", Context.MODE_PRIVATE) }
+    val messages = remember {
+        mutableStateListOf<Pair<String, String>>().apply {
+            runCatching {
+                val saved = JSONArray(prefs.getString("messages", "[]") ?: "[]")
+                for (i in 0 until minOf(saved.length(), 30)) {
+                    val item = saved.optJSONObject(i) ?: continue
+                    val role = item.optString("role")
+                    val body = item.optString("body")
+                    if ((role == "YOU" || role == "HUNTER AI" || role == "TIMER") && body.isNotBlank()) add(role to body.take(2000))
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            if(messages.isEmpty())Text("Ask how to master a skill, or say: Set a 25-minute study timer.")
-            messages.forEach{(role,body)->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(role,style=MaterialTheme.typography.labelSmall);Spacer(Modifier.height(4.dp));Text(body)}}}
+    }
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var wifiOnly by remember { mutableStateOf(false) }
+    var fastReplies by remember { mutableStateOf(true) }
+    var timer by remember { mutableStateOf(HunterTimer.status(context)) }
+    var gatewayStatus by remember { mutableStateOf("CHECKING") }
+    val scroll = rememberScrollState()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    LaunchedEffect(messages.size) {
+        val saved = JSONArray()
+        messages.takeLast(30).filter { it.second != "Thinking..." }.forEach { (role, body) ->
+            saved.put(org.json.JSONObject().put("role", role).put("body", body.take(2000)))
         }
-        OutlinedTextField(value=input,onValueChange={input=it.take(600)},modifier=Modifier.fillMaxWidth(),label={Text("Ask Hunter AI")},enabled=!busy)
-        Button(onClick={
-            val prompt=input.trim()
-            if(prompt.isNotEmpty()){
-                input=""
-                val action=if(systemMode)null else runCatching{HunterTimer.command(context,prompt)}.getOrElse{"Timer action failed."}
-                if(action!=null){
-                    messages.add("TIMER" to action);timer=HunterTimer.status(context)
-                    if(action.startsWith("Timer started")&&Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }else{
-                    messages.add("YOU" to prompt);busy=true
-                    scope.launch{
-                        try{
-                            if(systemMode){
-                                val result=systemService.suggest(systemGoal,prompt)
-                                val notice=if(result.source==ReplySource.FALLBACK) "Offline fallback suggestion.\n" else ""
-                                messages.add("SYSTEM" to (notice+result.reply.display()))
-                            }else{
-                                val answer=CompactAi.chat(context,messages.filter{it.first=="YOU"||it.first=="HUNTER AI"})
-                                messages.add("HUNTER AI" to answer)
+        prefs.edit().putString("messages", saved.toString()).apply()
+        scroll.animateScrollTo(scroll.maxValue)
+    }
+    LaunchedEffect(Unit) {
+        while (true) { timer = HunterTimer.status(context); delay(1000L) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            gatewayStatus = when {
+                !CloudAi.isConfigured(context) -> "SETUP REQUIRED"
+                CloudAi.health(context) -> "GATEWAY ONLINE"
+                else -> "UNAVAILABLE"
+            }
+            delay(30_000L)
+        }
+    }
+
+    fun submitPrompt() {
+        val prompt = input.trim()
+        if (prompt.isEmpty() || busy) return
+        input = ""
+        focus.clearFocus()
+        val timerAction = runCatching { HunterTimer.command(context, prompt) }.getOrElse { "Timer action failed." }
+        if (timerAction != null) {
+            messages.add("TIMER" to timerAction)
+            timer = HunterTimer.status(context)
+            if (timerAction.startsWith("Timer started") && Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        messages.add("YOU" to prompt)
+        val history = messages.filter { it.first == "YOU" || it.first == "HUNTER AI" }.toList()
+        val replyIndex = messages.size
+        messages.add("HUNTER AI" to "Thinking...")
+        busy = true
+        scope.launch {
+            try {
+                val answer = CompactAi.chat(context, history, true, wifiOnly, fastReplies)
+                messages[replyIndex] = "HUNTER AI" to answer
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                messages[replyIndex] = "HUNTER AI" to (e.message ?: "Online AI is temporarily unavailable.")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val hunterColors = darkColorScheme(
+        primary = HunterCyan,
+        onPrimary = Color(0xFF062020),
+        secondary = Color(0xFF9C8CFF),
+        background = HunterBackground,
+        surface = HunterPanel,
+        surfaceVariant = HunterPanelRaised,
+        onBackground = HunterText,
+        onSurface = HunterText,
+        onSurfaceVariant = HunterMuted
+    )
+
+    MaterialTheme(colorScheme = hunterColors) {
+        Surface(Modifier.fillMaxSize(), color = HunterBackground) {
+            Column(
+                Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("HUNTER SYSTEM", color = HunterCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("Intelligence Core", color = HunterText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Surface(color = Color(0xFF12352F), shape = CircleShape) {
+                        Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).background(HunterCyan, CircleShape))
+                            Spacer(Modifier.width(7.dp))
+                            Text(gatewayStatus, color = if (gatewayStatus == "GATEWAY ONLINE") HunterCyan else HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
+                        }
+                    }
+                }
+
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = HunterPanel)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("YOUR NEXT EVOLUTION", color = HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text("What do you want to achieve?", color = HunterText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Set a goal. Hunter AI researches the topic and turns it into an actionable roadmap.",
+                            color = HunterMuted,
+                            fontSize = 13.sp
+                        )
+                        Surface(color = HunterPanelRaised, shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("ACTIVE TIMER", color = HunterCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(timer, color = HunterText, fontSize = 13.sp)
                             }
-                        }catch(e:CancellationException){throw e}
-                        catch(e:Throwable){messages.add("SYSTEM" to (e.message?:"Local inference failed."))}
-                        finally{busy=false}
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("RESEARCH SETTINGS", color = HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, modifier = Modifier.weight(1f))
+                    if (messages.isNotEmpty()) {
+                        TextButton(onClick = { messages.clear(); prefs.edit().remove("messages").apply() }, enabled = !busy) {
+                            Text("Clear chat", color = HunterCyan, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = HunterPanel)
+                ) {
+                    Column(Modifier.padding(horizontal = 13.dp, vertical = 5.dp)) {
+                        Text("LIVE WEB RESEARCH IS REQUIRED FOR EVERY ROADMAP.", color = HunterCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(color = Color(0xFF263748))
+                        SettingToggle("Wi-Fi only", "Avoid mobile data for research", wifiOnly, !busy) { wifiOnly = it }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("CONVERSATION", color = HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("MESSAGES SENT TO CLOUD", color = HunterMuted, fontSize = 9.sp, letterSpacing = .5.sp)
+                }
+
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    if (messages.isEmpty()) {
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = HunterPanelRaised)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("✦  READY WHEN YOU ARE", color = HunterCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text("Tell me the skill, project, or goal you want to work toward.", color = HunterText, fontSize = 14.sp)
+                                Text("Example: “I want to learn Android development from beginner to advanced.”", color = HunterMuted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    messages.forEach { (role, body) ->
+                        val isUser = role == "YOU"
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+                            Card(
+                                Modifier.fillMaxWidth(if (isUser) .88f else .96f),
+                                shape = RoundedCornerShape(
+                                    topStart = 17.dp, topEnd = 17.dp,
+                                    bottomStart = if (isUser) 17.dp else 5.dp,
+                                    bottomEnd = if (isUser) 5.dp else 17.dp
+                                ),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isUser) Color(0xFF123B43) else HunterPanel
+                                )
+                            ) {
+                                Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                                    Text(
+                                        when (role) { "YOU" -> "YOU"; "TIMER" -> "SYSTEM"; else -> "HUNTER AI" },
+                                        color = if (isUser) HunterCyan else Color(0xFFB4A8FF),
+                                        fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(body, color = HunterText, fontSize = 14.sp, lineHeight = 20.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = HunterPanelRaised)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it.take(600) },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("Describe your goal…", color = HunterMuted) },
+                            enabled = !busy,
+                            shape = RoundedCornerShape(14.dp),
+                            minLines = 1,
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submitPrompt() }),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = HunterText,
+                                unfocusedTextColor = HunterText,
+                                focusedBorderColor = HunterCyan,
+                                unfocusedBorderColor = Color(0xFF34495B),
+                                cursorColor = HunterCyan
+                            )
+                        )
+                        Button(
+                            onClick = { submitPrompt() },
+                            enabled = !busy && input.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+                        ) {
+                            Text(if (busy) "…" else "GO", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        }
                     }
                 }
             }
-        },modifier=Modifier.fillMaxWidth(),enabled=!busy&&!downloading&&input.isNotBlank()){Text(if(busy)"Thinking..." else "Send")}
-        (context as? ComponentActivity)?.let{activity->TextButton(onClick={GoalAds.privacyOptions(activity)}){Text("Ad privacy options")}}
+        }
     }
 }
 
+@Composable
+private fun SettingToggle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = HunterText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = HunterMuted, fontSize = 10.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}

@@ -1,0 +1,115 @@
+name: Hunter Cloud AI Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: hunter-cloud-release
+  cancel-in-progress: false
+jobs:
+  deploy-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment configuration
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+          FIREBASE_PROJECT: ${{ vars.HUNTER_FIREBASE_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ vars.HUNTER_FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.HUNTER_FIREBASE_APP_ID }}
+          FIREBASE_SENDER: ${{ vars.HUNTER_FIREBASE_SENDER_ID }}
+          GEMINI_MODEL: ${{ vars.HUNTER_GEMINI_MODEL }}
+          GROQ_MODEL: ${{ vars.HUNTER_GROQ_MODEL }}
+          WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          DEPLOYER: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          RUNTIME: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+        run: |
+          set -eu
+          test -n "$PROJECT" || { echo "Missing vars.GCP_PROJECT_ID"; exit 1; }
+          test -n "$REGION" || { echo "Missing vars.GCP_REGION"; exit 1; }
+          test -n "$REPOSITORY" || { echo "Missing vars.GCP_ARTIFACT_REPOSITORY"; exit 1; }
+          test -n "$FIREBASE_PROJECT" || { echo "Missing vars.HUNTER_FIREBASE_PROJECT_ID"; exit 1; }
+          test -n "$FIREBASE_API_KEY" || { echo "Missing vars.HUNTER_FIREBASE_API_KEY"; exit 1; }
+          test -n "$FIREBASE_APP_ID" || { echo "Missing vars.HUNTER_FIREBASE_APP_ID"; exit 1; }
+          test -n "$FIREBASE_SENDER" || { echo "Missing vars.HUNTER_FIREBASE_SENDER_ID"; exit 1; }
+          test -n "$GEMINI_MODEL" || { echo "Missing vars.HUNTER_GEMINI_MODEL"; exit 1; }
+          test -n "$GROQ_MODEL" || { echo "Missing vars.HUNTER_GROQ_MODEL"; exit 1; }
+          test -n "$WIF_PROVIDER" || { echo "Missing secrets.GCP_WORKLOAD_IDENTITY_PROVIDER"; exit 1; }
+          test -n "$DEPLOYER" || { echo "Missing secrets.GCP_DEPLOY_SERVICE_ACCOUNT"; exit 1; }
+          test -n "$RUNTIME" || { echo "Missing vars.GCP_RUNTIME_SERVICE_ACCOUNT"; exit 1; }
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and publish backend image
+        working-directory: online-v2/backend
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/hunter-ai:$SHA"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Deploy authenticated Hunter AI gateway
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          FIREBASE_PROJECT: ${{ vars.HUNTER_FIREBASE_PROJECT_ID }}
+          GEMINI_MODEL: ${{ vars.HUNTER_GEMINI_MODEL }}
+          GROQ_MODEL: ${{ vars.HUNTER_GROQ_MODEL }}
+          RUNTIME: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+        run: |
+          set -eu
+          gcloud run deploy hunter-ai --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
+            --service-account "$RUNTIME" --allow-unauthenticated --min 0 --max 3 \
+            --cpu 1 --memory 512Mi --concurrency 4 --timeout 60 \
+            --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT,HUNTER_GEMINI_MODEL=$GEMINI_MODEL,HUNTER_GROQ_MODEL=$GROQ_MODEL,HUNTER_MODERATION_API_BASE_URL=https://api.openai.com/v1,HUNTER_MODERATION_MODEL=omni-moderation-latest,DAILY_REQUEST_CAP=250,USER_DAILY_CAP=30" \
+            --set-secrets "HUNTER_GEMINI_API_KEY=HUNTER_GEMINI_API_KEY:latest,HUNTER_GROQ_API_KEY=HUNTER_GROQ_API_KEY:latest,HUNTER_MODERATION_API_KEY=HUNTER_MODERATION_API_KEY:latest" \
+            --quiet
+          URL="$(gcloud run services describe hunter-ai --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
+          case "$URL" in https://*) ;; *) echo "Cloud Run did not return an HTTPS URL"; exit 1;; esac
+          echo "HUNTER_AI_ENDPOINT=$URL" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error "$URL/health"
+      - name: Prepare configured Android source
+        env:
+          HUNTER_FIREBASE_API_KEY: ${{ vars.HUNTER_FIREBASE_API_KEY }}
+          HUNTER_FIREBASE_APP_ID: ${{ vars.HUNTER_FIREBASE_APP_ID }}
+          HUNTER_FIREBASE_PROJECT_ID: ${{ vars.HUNTER_FIREBASE_PROJECT_ID }}
+          HUNTER_FIREBASE_SENDER_ID: ${{ vars.HUNTER_FIREBASE_SENDER_ID }}
+        run: |
+          set -eu
+          mkdir android-project
+          unzip -q hunter-system.zip -d android-project
+          python3 system/prepare.py android-project
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+      - name: Build configured APK
+        working-directory: android-project
+        run: gradle --no-daemon assembleDebug
+      - name: Verify configured APK
+        run: |
+          python3 system/check_apk.py android-project/app/build/outputs/apk/debug/app-debug.apk android-project
+          mkdir -p release
+          cp android-project/app/build/outputs/apk/debug/app-debug.apk release/Hunter-System.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hunter-System-Configured-APK
+          path: release/Hunter-System.apk
+          retention-days: 14
