@@ -37,6 +37,7 @@ jobs:
           HUNTER_FIREBASE_APP_ID: ${{ vars.HUNTER_FIREBASE_APP_ID }}
           HUNTER_FIREBASE_PROJECT_ID: ${{ vars.HUNTER_FIREBASE_PROJECT_ID }}
           HUNTER_FIREBASE_SENDER_ID: ${{ vars.HUNTER_FIREBASE_SENDER_ID }}
+          HUNTER_BUILD_VALIDATION_ONLY: 'true'
         run: |
           mkdir android-project
           unzip -q hunter-system.zip -d android-project
@@ -65,7 +66,7 @@ jobs:
           grep -q 'android.permission.INTERNET' permissions.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Hunter-System-Cloud-AI-Debug-APK
+          name: Hunter-System-CI-Only-APK-Not-For-Release
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
       - uses: actions/upload-artifact@v4
