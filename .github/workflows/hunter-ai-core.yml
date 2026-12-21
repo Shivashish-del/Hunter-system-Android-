@@ -25,6 +25,8 @@ jobs:
         run: node --check server.mjs && node --check policy.mjs
       - name: Run backend policy tests
         run: node --test *.test.mjs
+      - name: Build backend container
+        run: docker build -t hunter-online-ai:ci .
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
