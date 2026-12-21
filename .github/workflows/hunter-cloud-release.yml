@@ -29,10 +29,18 @@ jobs:
           RUNTIME: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
         run: |
           set -eu
-          for name in PROJECT REGION REPOSITORY FIREBASE_PROJECT FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_SENDER GEMINI_MODEL GROQ_MODEL WIF_PROVIDER DEPLOYER RUNTIME; do
-            eval "value=\${$name}"
-            if [ -z "$value" ]; then echo "Missing required GitHub variable/secret: $name"; exit 1; fi
-          done
+          test -n "$PROJECT" || { echo "Missing vars.GCP_PROJECT_ID"; exit 1; }
+          test -n "$REGION" || { echo "Missing vars.GCP_REGION"; exit 1; }
+          test -n "$REPOSITORY" || { echo "Missing vars.GCP_ARTIFACT_REPOSITORY"; exit 1; }
+          test -n "$FIREBASE_PROJECT" || { echo "Missing vars.HUNTER_FIREBASE_PROJECT_ID"; exit 1; }
+          test -n "$FIREBASE_API_KEY" || { echo "Missing vars.HUNTER_FIREBASE_API_KEY"; exit 1; }
+          test -n "$FIREBASE_APP_ID" || { echo "Missing vars.HUNTER_FIREBASE_APP_ID"; exit 1; }
+          test -n "$FIREBASE_SENDER" || { echo "Missing vars.HUNTER_FIREBASE_SENDER_ID"; exit 1; }
+          test -n "$GEMINI_MODEL" || { echo "Missing vars.HUNTER_GEMINI_MODEL"; exit 1; }
+          test -n "$GROQ_MODEL" || { echo "Missing vars.HUNTER_GROQ_MODEL"; exit 1; }
+          test -n "$WIF_PROVIDER" || { echo "Missing secrets.GCP_WORKLOAD_IDENTITY_PROVIDER"; exit 1; }
+          test -n "$DEPLOYER" || { echo "Missing secrets.GCP_DEPLOY_SERVICE_ACCOUNT"; exit 1; }
+          test -n "$RUNTIME" || { echo "Missing vars.GCP_RUNTIME_SERVICE_ACCOUNT"; exit 1; }
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -74,7 +82,6 @@ jobs:
           curl --fail --silent --show-error "$URL/health"
       - name: Prepare configured Android source
         env:
-          HUNTER_AI_ENDPOINT: ${{ env.HUNTER_AI_ENDPOINT }}
           HUNTER_FIREBASE_API_KEY: ${{ vars.HUNTER_FIREBASE_API_KEY }}
           HUNTER_FIREBASE_APP_ID: ${{ vars.HUNTER_FIREBASE_APP_ID }}
           HUNTER_FIREBASE_PROJECT_ID: ${{ vars.HUNTER_FIREBASE_PROJECT_ID }}
