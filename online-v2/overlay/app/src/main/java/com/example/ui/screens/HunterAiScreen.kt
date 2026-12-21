@@ -59,7 +59,6 @@ fun HunterAiScreen() {
     }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var onlineResearch by remember { mutableStateOf(true) }
     var wifiOnly by remember { mutableStateOf(false) }
     var fastReplies by remember { mutableStateOf(true) }
     var timer by remember { mutableStateOf(HunterTimer.status(context)) }
@@ -99,7 +98,7 @@ fun HunterAiScreen() {
         busy = true
         scope.launch {
             try {
-                val answer = CompactAi.chat(context, history, onlineResearch, wifiOnly, fastReplies)
+                val answer = CompactAi.chat(context, history, true, wifiOnly, fastReplies)
                 messages[replyIndex] = "HUNTER AI" to answer
             } catch (e: CancellationException) {
                 throw e
@@ -138,7 +137,7 @@ fun HunterAiScreen() {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).background(HunterCyan, CircleShape))
                             Spacer(Modifier.width(7.dp))
-                            Text("ONLINE", color = HunterCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("CLOUD AI", color = HunterCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                     }
                 }
@@ -193,7 +192,7 @@ fun HunterAiScreen() {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("CONVERSATION", color = HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("PRIVATE ON THIS DEVICE", color = HunterMuted, fontSize = 9.sp, letterSpacing = .5.sp)
+                    Text("SECURE CLOUD AI", color = HunterMuted, fontSize = 9.sp, letterSpacing = .5.sp)
                 }
 
                 Column(
