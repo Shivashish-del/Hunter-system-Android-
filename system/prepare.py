@@ -1,4 +1,5 @@
 """Build the database-free Hunter edition from the existing Android source archive."""
+import os
 import runpy, shutil, sys
 from pathlib import Path
 root=Path(sys.argv[1]); project=Path(__file__).resolve().parents[1]
