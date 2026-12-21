@@ -29,7 +29,37 @@ object GameEngine {
     fun totalXp(s: HunterState) = completed(s).sumOf { xp(it) }
     fun balance(s: HunterState) = completed(s).sumOf { coins(it) } - s.skills.sumOf { skillCosts.getValue(it) } - s.inventory.sumOf { itemCosts.getValue(it) }
     fun level(s: HunterState) = 1 + totalXp(s) / 100
-    fun rank(s: HunterState) = when(level(s)) { in 1..4 -> "E"; in 5..9 -> "D"; in 10..19 -> "C"; in 20..34 -> "B"; in 35..49 -> "A"; else -> "S" }
+    private fun levelRank(level: Int) = when(level) {
+        in 1..4 -> "E"; in 5..9 -> "D"; in 10..19 -> "C"
+        in 20..34 -> "B"; else -> "A"
+    }
+
+    // S requires 548 elapsed days and level 50. S+ requires level 60.
+    // S++ requires level 70 and 730 full days after S+ became available.
+    // Dates and XP derive only from completed quest records.
+    fun rank(s: HunterState): String = rank(s, LocalDate.now())
+    fun rank(s: HunterState, today: LocalDate): String {
+        val currentLevel = level(s)
+        if (currentLevel < 50) return levelRank(currentLevel)
+        val start = s.days.map { LocalDate.parse(it.date) }.minOrNull() ?: return "A"
+        val sDate = start.plusDays(548)
+        if (today.isBefore(sDate)) return "A"
+        if (currentLevel < 60) return "S"
+
+        var earned = 0
+        var level60Date: LocalDate? = null
+        completed(s).filter { it.completedOn != null }
+            .groupBy { it.completedOn!! }.toSortedMap().forEach { (day, quests) ->
+                if (level60Date == null) {
+                    earned += quests.sumOf { xp(it) }
+                    if (earned >= 5900) level60Date = LocalDate.parse(day)
+                }
+            }
+        val plusDate = maxOf(sDate, level60Date ?: return "S")
+        if (today.isBefore(plusDate)) return "S"
+        if (currentLevel < 70 || today.isBefore(plusDate.plusDays(730))) return "S+"
+        return "S++"
+    }
     fun stats(s: HunterState) = goals.associateWith { goal -> completed(s).filter { it.goal == goal }.sumOf { it.minutes } }
     fun titles(s: HunterState) = listOfNotNull("Awakened".takeIf { totalXp(s)>0 }, "Steady Learner".takeIf { completed(s).size>=10 }, "Boss Clear".takeIf { completed(s).any { it.period=="boss" } })
 
