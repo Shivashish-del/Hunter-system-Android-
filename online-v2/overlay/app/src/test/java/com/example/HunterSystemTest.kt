@@ -136,7 +136,7 @@ class HunterSystemTest {
         val baseState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base))))
         val plusState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus))))
         val doubleState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus,double))))
-        assertEquals("S",GameEngine.rank(plusState,start.plusDays(547)))
+        assertEquals("A",GameEngine.rank(plusState,start.plusDays(547)))
         assertEquals("S+",GameEngine.rank(plusState,start.plusDays(548)))
         assertEquals("S+",GameEngine.rank(doubleState,start.plusDays(548+729)))
         assertEquals("S++",GameEngine.rank(doubleState,start.plusDays(548+730)))
