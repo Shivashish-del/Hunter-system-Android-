@@ -5,7 +5,11 @@ import com.example.online.CloudAi
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object CompactAi {
@@ -17,6 +21,9 @@ object CompactAi {
             (!wifiOnly || capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
     }
     // Fixed public knowledge endpoint; no arbitrary URLs or conversation history.
+    private val retrievalMutex=Mutex()
+    private var lastLookup=0L
+    private val researchCache=ResearchCache()
     private val retrievalMutex=Mutex()
     private var lastLookup=0L
     private val researchCache=ResearchCache()
