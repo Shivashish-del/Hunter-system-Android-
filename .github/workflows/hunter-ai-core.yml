@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: hunter-ai-core-validation
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   backend-policy:
     runs-on: ubuntu-latest
@@ -47,7 +47,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
@@ -56,7 +56,7 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest --tests com.example.HunterSystemTest --tests com.example.HunterAiCoreTest --tests com.example.OfflineFactsTest --tests com.example.QuickMathTest
       - name: Verify live online research endpoints
         run: python3 system/verify_live_research.py
-      - name: Build cloud AI debug APK
+      - name: Build CI-only APK (invalid placeholder configuration)
         working-directory: android-project
         run: gradle --no-daemon assembleDebug
       - name: Verify APK contents and permissions
