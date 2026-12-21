@@ -82,7 +82,7 @@ fun HunterAiScreen() {
         while (true) {
             gatewayStatus = when {
                 !CloudAi.isConfigured(context) -> "SETUP REQUIRED"
-                CloudAi.health(context) -> "CONNECTED"
+                CloudAi.health(context) -> "GATEWAY ONLINE"
                 else -> "UNAVAILABLE"
             }
             delay(30_000L)
@@ -149,7 +149,7 @@ fun HunterAiScreen() {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).background(HunterCyan, CircleShape))
                             Spacer(Modifier.width(7.dp))
-                            Text(gatewayStatus, color = if (gatewayStatus == "CONNECTED") HunterCyan else HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
+                            Text(gatewayStatus, color = if (gatewayStatus == "GATEWAY ONLINE") HunterCyan else HunterMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
                         }
                     }
                 }
