@@ -111,6 +111,18 @@ config = {
     "HUNTER_FIREBASE_SENDER_ID": os.getenv("HUNTER_FIREBASE_SENDER_ID", "").strip(),
 }
 missing = [name for name, value in config.items() if not value]
+if missing and os.getenv("HUNTER_BUILD_VALIDATION_ONLY") == "true":
+    # CI may compile/test without owner credentials. These values are deliberately
+    # nonfunctional and must never be used for a release or distributed APK.
+    validation = {
+        "HUNTER_AI_ENDPOINT": "https://validation.invalid",
+        "HUNTER_FIREBASE_API_KEY": "ci-only-no-project",
+        "HUNTER_FIREBASE_APP_ID": "1:0:android:ci-only",
+        "HUNTER_FIREBASE_PROJECT_ID": "ci-only-no-project",
+        "HUNTER_FIREBASE_SENDER_ID": "0",
+    }
+    config.update({key: value for key, value in validation.items() if not config[key]})
+    missing = [name for name, value in config.items() if not value]
 if missing:
     raise RuntimeError("Missing required cloud AI client configuration: " + ", ".join(missing))
 if not config["HUNTER_AI_ENDPOINT"].startswith("https://"):
