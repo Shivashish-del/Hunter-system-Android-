@@ -24,9 +24,6 @@ object CompactAi {
     private val retrievalMutex=Mutex()
     private var lastLookup=0L
     private val researchCache=ResearchCache()
-    private val retrievalMutex=Mutex()
-    private var lastLookup=0L
-    private val researchCache=ResearchCache()
     private suspend fun lookup(question:String):Pair<String,String>?=withContext(Dispatchers.IO){
         retrievalMutex.withLock {
             val now=android.os.SystemClock.elapsedRealtime()
@@ -261,5 +258,10 @@ object CompactAi {
         return@withContext CloudAi.chat(context, cloudMessages)
     }
 
+    // The System screen uses the same hosted AI gateway; no local model is loaded.
+    suspend fun systemGenerate(context:Context,instruction:String):String {
+        require(instruction.length<=1400)
+        return CloudAi.chat(context.applicationContext,listOf("YOU" to instruction))
+    }
 }
 
