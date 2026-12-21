@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import com.example.online.GoalAds
 import com.example.system.HunterSystemScreen
 import com.example.ui.screens.HunterAiScreen
 import com.example.ui.theme.MyApplicationTheme
@@ -79,6 +80,7 @@ class MainActivity:ComponentActivity(){
     .build()
    com.google.firebase.FirebaseApp.initializeApp(this,options)
   }
+  GoalAds.attach(this)
   setContent{
   MyApplicationTheme{var tab by remember{mutableStateOf(0)}
    Scaffold(bottomBar={NavigationBar{
@@ -175,6 +177,8 @@ dependencies {
  implementation(libs.moshi.kotlin)
  implementation("com.google.firebase:firebase-auth:23.2.1")
  implementation("com.squareup.okhttp3:okhttp:4.12.0")
+ implementation("com.google.android.gms:play-services-ads:25.4.0")
+ implementation("com.google.android.ump:user-messaging-platform:4.0.0")
  testImplementation(libs.junit)
  testImplementation(libs.kotlinx.coroutines.test)
 }
