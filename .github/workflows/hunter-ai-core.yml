@@ -31,6 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Prepare database-free source
+        env:
+          HUNTER_AI_ENDPOINT: ${{ vars.HUNTER_AI_ENDPOINT }}
         run: |
           mkdir android-project
           unzip -q hunter-system.zip -d android-project
