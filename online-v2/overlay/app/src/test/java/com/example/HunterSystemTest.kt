@@ -120,6 +120,27 @@ class HunterSystemTest {
         val day=s.days.first();val bad=s.copy(days=listOf(day.copy(quests=listOf(day.quests.first(),day.quests.first()))))
         try{StateCodec.decode(StateCodec.encode(bad));fail()}catch(_:Exception){}
     }
+    @Test fun SRankRequires548ElapsedDaysAndLevel50(){
+        val start=LocalDate.of(2025,1,1)
+        val base=Quest("base","daily","study",2450,done=true,completedOn=start.toString())
+        val state=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base))))
+        assertEquals(50,GameEngine.level(state))
+        assertEquals("A",GameEngine.rank(state,start.plusDays(547)))
+        assertEquals("S",GameEngine.rank(state,start.plusDays(548)))
+    }
+    @Test fun SPlusAndSPlusPlusRespectTheirTimeGates(){
+        val start=LocalDate.of(2025,1,1)
+        val base=Quest("base","daily","study",2450,done=true,completedOn=start.toString())
+        val plus=Quest("plus","daily","study",500,done=true,completedOn=start.plusDays(548).toString())
+        val double=Quest("double","daily","study",500,done=true,completedOn=start.plusDays(600).toString())
+        val baseState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base))))
+        val plusState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus))))
+        val doubleState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus,double))))
+        assertEquals("S",GameEngine.rank(plusState,start.plusDays(547)))
+        assertEquals("S+",GameEngine.rank(plusState,start.plusDays(548)))
+        assertEquals("S+",GameEngine.rank(doubleState,start.plusDays(548+729)))
+        assertEquals("S++",GameEngine.rank(doubleState,start.plusDays(548+730)))
+    }
     @Test fun wellbeingOnlyUsesReflection(){
         val reply=SystemReplyValidator.parse("""{"version":1,"template":"wellbeing_reflection","minutes":5}""",SystemGoal.WELLBEING)
         assertTrue(reply.display().contains("No exercise prescribed"))
