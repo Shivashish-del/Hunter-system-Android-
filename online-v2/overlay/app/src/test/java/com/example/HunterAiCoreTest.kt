@@ -89,12 +89,12 @@ class HunterAiCoreTest {
 
     @Test fun researchSourcesAllowOnlyTrustedHttpsProviders() {
         val sources = com.example.localai.ResearchSourcePolicy.verifiedUrls(
-            "https://en.wikipedia.org/?curid=123\\n" +
-            "https://www.wikidata.org/wiki/Q42\\n" +
-            "https://openalex.org/W123456789\\n" +
-            "http://en.wikipedia.org/wiki/Unsafe\\n" +
-            "https://evil.example/forged\\n" +
-            "https://user@doi.org/10.1234/test\\n" +
+            "https://en.wikipedia.org/?curid=123\n" +
+            "https://www.wikidata.org/wiki/Q42\n" +
+            "https://openalex.org/W123456789\n" +
+            "http://en.wikipedia.org/wiki/Unsafe\n" +
+            "https://evil.example/forged\n" +
+            "https://user@doi.org/10.1234/test\n" +
             "https://doi.org/10.1234/test"
         )
         assertEquals(
@@ -104,8 +104,8 @@ class HunterAiCoreTest {
     }
 
     @Test fun researchSourcesAreDeduplicatedAndBounded() {
-        val urls = (1..12).joinToString("\\n") { "https://www.wikidata.org/wiki/Q$it" }
-        val result = com.example.localai.ResearchSourcePolicy.verifiedUrls(urls + "\\nhttps://www.wikidata.org/wiki/Q1")
+        val urls = (1..12).joinToString("\n") { "https://www.wikidata.org/wiki/Q$it" }
+        val result = com.example.localai.ResearchSourcePolicy.verifiedUrls(urls + "\nhttps://www.wikidata.org/wiki/Q1")
         assertEquals(8, result.size)
         assertEquals(8, result.distinct().size)
     }
