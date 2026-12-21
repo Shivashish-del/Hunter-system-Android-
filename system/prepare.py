@@ -2,6 +2,7 @@
 import os
 import runpy, shutil, sys
 from pathlib import Path
+from xml.sax.saxutils import escape
 root=Path(sys.argv[1]); project=Path(__file__).resolve().parents[1]
 runpy.run_path(str(project/'online-v2/prepare.py'),run_name='__main__')
 settings=root/'settings.gradle.kts'
@@ -65,7 +66,18 @@ import com.example.ui.screens.HunterAiScreen
 import com.example.ui.theme.MyApplicationTheme
 class MainActivity:ComponentActivity(){
  override fun onStop(){super.onStop();CoroutineScope(Dispatchers.IO).launch{CompactAi.release()}}
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState)
+  if(com.google.firebase.FirebaseApp.getApps(this).isEmpty()){
+   val options=com.google.firebase.FirebaseOptions.Builder()
+    .setApiKey(getString(R.string.hunter_firebase_api_key))
+    .setApplicationId(getString(R.string.hunter_firebase_app_id))
+    .setProjectId(getString(R.string.hunter_firebase_project_id))
+    .setGcmSenderId(getString(R.string.hunter_firebase_sender_id))
+    .build()
+   com.google.firebase.FirebaseApp.initializeApp(this,options)
+  }
+  setContent{
   MyApplicationTheme{var tab by remember{mutableStateOf(0)}
    Scaffold(bottomBar={NavigationBar{
     NavigationBarItem(selected=tab==0,onClick={tab=0},icon={Text("S")},label={Text("System")})
@@ -88,15 +100,32 @@ class MainActivity:ComponentActivity(){
  </application>
 </manifest>''')
 # Public gateway URL only; provider credentials remain on the backend.
-endpoint = os.getenv("HUNTER_AI_ENDPOINT", "").strip().rstrip("/")
-if endpoint and not endpoint.startswith("https://"):
+config = {
+    "HUNTER_AI_ENDPOINT": os.getenv("HUNTER_AI_ENDPOINT", "").strip().rstrip("/"),
+    "HUNTER_FIREBASE_API_KEY": os.getenv("HUNTER_FIREBASE_API_KEY", "").strip(),
+    "HUNTER_FIREBASE_APP_ID": os.getenv("HUNTER_FIREBASE_APP_ID", "").strip(),
+    "HUNTER_FIREBASE_PROJECT_ID": os.getenv("HUNTER_FIREBASE_PROJECT_ID", "").strip(),
+    "HUNTER_FIREBASE_SENDER_ID": os.getenv("HUNTER_FIREBASE_SENDER_ID", "").strip(),
+}
+missing = [name for name, value in config.items() if not value]
+if missing:
+    raise RuntimeError("Missing required cloud AI client configuration: " + ", ".join(missing))
+if not config["HUNTER_AI_ENDPOINT"].startswith("https://"):
     raise RuntimeError("HUNTER_AI_ENDPOINT must use HTTPS")
 values = root/'app/src/main/res/values'
 values.mkdir(parents=True, exist_ok=True)
-(values/'hunter_cloud_ai.xml').write_text(
-    '<resources><string name="hunter_ai_endpoint" translatable="false">'+endpoint+'</string></resources>',
-    encoding="utf-8"
-)
+resources = {
+    "hunter_ai_endpoint": config["HUNTER_AI_ENDPOINT"],
+    "hunter_firebase_api_key": config["HUNTER_FIREBASE_API_KEY"],
+    "hunter_firebase_app_id": config["HUNTER_FIREBASE_APP_ID"],
+    "hunter_firebase_project_id": config["HUNTER_FIREBASE_PROJECT_ID"],
+    "hunter_firebase_sender_id": config["HUNTER_FIREBASE_SENDER_ID"],
+}
+xml = "<resources>" + "".join(
+    '<string name="' + name + '" translatable="false">' + escape(value) + '</string>'
+    for name, value in resources.items()
+) + "</resources>"
+(values/'hunter_cloud_ai.xml').write_text(xml, encoding="utf-8")
 (root/'build.gradle.kts').write_text('''plugins {
  alias(libs.plugins.android.application) apply false
  alias(libs.plugins.kotlin.compose) apply false
