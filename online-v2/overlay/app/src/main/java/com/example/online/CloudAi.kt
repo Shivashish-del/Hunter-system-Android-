@@ -26,6 +26,25 @@ object CloudAi {
             else c.resumeWithException(task.exception ?: IllegalStateException("Authentication failed"))
         }
     }
+    fun isConfigured(context: Context): Boolean = runCatching {
+        val endpoint = context.getString(R.string.hunter_ai_endpoint).trim().trimEnd('/')
+        endpoint.startsWith("https://") && !endpoint.endsWith(".invalid")
+    }.getOrDefault(false)
+
+    suspend fun health(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (!isConfigured(context)) return@withContext false
+        val endpoint = context.getString(R.string.hunter_ai_endpoint).trim().trimEnd('/')
+        val probe = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS).callTimeout(5, TimeUnit.SECONDS).build()
+        val request = Request.Builder().url(endpoint + "/health").get().build()
+        try {
+            probe.newCall(request).execute().use { response ->
+                response.isSuccessful && JSONObject(response.body?.string() ?: "{}").optBoolean("ok")
+            }
+        } catch (_: Exception) { false }
+        finally { probe.dispatcher.executorService.shutdown() }
+    }
+
     suspend fun chat(context: Context, messages: List<Pair<String,String>>): String = withContext(Dispatchers.IO) {
         val endpoint = context.getString(R.string.hunter_ai_endpoint).trim().trimEnd('/')
         check(endpoint.startsWith("https://") && endpoint.length > 8) { "Online AI has not been connected to a server yet." }
