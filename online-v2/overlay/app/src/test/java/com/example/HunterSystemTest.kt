@@ -138,8 +138,8 @@ class HunterSystemTest {
         val doubleState=HunterState(days=listOf(DayRecord(start.toString(),quests=listOf(base,plus,double))))
         assertEquals("A",GameEngine.rank(plusState,start.plusDays(547)))
         assertEquals("S+",GameEngine.rank(plusState,start.plusDays(548)))
-        assertEquals("S+",GameEngine.rank(doubleState,start.plusDays(548+729)))
-        assertEquals("S++",GameEngine.rank(doubleState,start.plusDays(548+730)))
+        assertEquals("S+",GameEngine.rank(doubleState,start.plusDays(548L+729L)))
+        assertEquals("S++",GameEngine.rank(doubleState,start.plusDays(548L+730L)))
     }
     @Test fun wellbeingOnlyUsesReflection(){
         val reply=SystemReplyValidator.parse("""{"version":1,"template":"wellbeing_reflection","minutes":5}""",SystemGoal.WELLBEING)
