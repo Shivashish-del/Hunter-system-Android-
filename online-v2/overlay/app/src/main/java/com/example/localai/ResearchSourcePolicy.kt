@@ -25,7 +25,7 @@ internal object ResearchSourcePolicy {
                     host in allowedHosts &&
                     uri.userInfo == null &&
                     (uri.port == -1 || uri.port == 443) &&
-                    uri.query == null &&
+                    (uri.query == null || host == "en.wikipedia.org") &&
                     uri.fragment == null &&
                     uri.path.orEmpty().startsWith("/") &&
                     candidate.length <= 500
